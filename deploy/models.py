@@ -47,6 +47,10 @@ def upload(repo: str, private: bool):
     readme = MODELS / "README.md"
     readme.write_text(CARD, encoding="utf-8")
     present = [d for d in WANTED if (MODELS / d).is_dir()]
+    # a published model is only a fallback: skip it when our fine-tune for that language is there
+    for lang, name in (("kn", "kannada"), ("te", "telugu"), ("hi", "hindi")):
+        if f"voxnova-whisper-{lang}-ct2" in present and f"whisper-{name}-small-ct2" in present:
+            present.remove(f"whisper-{name}-small-ct2")
     print("uploading:", ", ".join(present))
     api.upload_folder(repo_id=repo, folder_path=str(MODELS), repo_type="model",
                       allow_patterns=["README.md"] + [f"{d}/**" for d in present],
