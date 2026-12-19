@@ -4,7 +4,8 @@
 
 A speech-to-intent prototype for noisy, code-mixed Indian speech (AICUXORA 2027, PS-02). It takes audio,
 returns a structured action with a confidence score, and runs that action. Everything runs on our own models,
-on a CPU, with no paid API.
+on a CPU, with no paid API. Two front ends share the same models: the **desktop assistant**, which carries the
+request out in Chrome and Windows and stops before the final pay/book click, and the **web app** (hosted demo).
 
 ```
  mic ─► ffmpeg denoise ─► speech model for the chosen language (Whisper, CTranslate2 int8, CPU)
@@ -37,6 +38,51 @@ on a CPU, with no paid API.
 | Real apps | Every confirmed action offers **"continue in the real app", pre-filled**; the user taps the final Book / Pay / Save there, so nothing is paid without them seeing it. **Rides:** Uber opens on "Choose a ride" with pickup and drop set (Uber's documented universal link, using OpenStreetMap coordinates for 106 places). **Food:** Swiggy search for each dish. **Reminders:** a calendar file with an alert for the phone's own calendar, or Google Calendar. **Directions and tickets:** Google Maps navigation and metro/bus routes. Ola needs a partner token and is not used yet |
 | Reminders, directions | **Real** device actions |
 | Ticket / ride / delivery | Self-contained **demo services** that behave like real ones (IDs, fares, QR tickets, status over time, voice status checks and cancellation), shown next to the real-app buttons. Official partner APIs (ONDC, Namma Yatri, Uber, metro ticketing) are the production path |
+
+## Desktop assistant: it does the task in the real app
+Press **Ctrl+Alt+Space** and speak. The assistant understands the request with the models below, then does it on
+screen in your own Chrome and in Windows, step by step, and **stops at the final Pay / Book / Request button,
+which you press**.
+
+| Say | It does | Stops at |
+|---|---|---|
+| "2 masala dosa aur ek filter coffee order karo" | Swiggy: searches the dish, adds it (skipping optional extras), adds the other dishes from the same restaurant, opens the cart and sets the quantities | **Proceed to Pay** (highlighted, never pressed) |
+| "charminar nunchi kukatpally ki auto" | Uber web: pickup and drop pre-filled, picks Auto / Moto / Go | **Request** |
+| "kal subah 7 baje amma ko call karna yaad dilana" | A real Windows reminder (Task Scheduler + notification), or Google Calendar | the **Set reminder** button |
+| "hitech city ki route chupinchu" / metro or bus ticket | Google Maps navigation / transit route (city tickets have no booking website) | (nothing to pay) |
+| "naa order ekkada undi" / "cancel it" | Opens your Swiggy orders or Uber trips | you cancel, if you want |
+
+How it works (`desktop/`):
+- `bhasha_desktop.py`: the window, microphone (end-of-speech detection that copes with rising background noise), hotkey,
+  replies in your language (spoken with a Windows voice when one is installed, otherwise in English).
+- `planner.py`: turns intent + slots into a task (site, page, steps, which button is final). Unit-tested.
+- `extension/`: a Chrome extension you install yourself (like a password manager). It works in the tabs you are
+  already signed into, finds elements by the sites' own labels (Swiggy `data-testid`s, visible text and prices on
+  Uber), refuses to press any button matching the final-step pattern, and highlights that button instead. It does
+  not hide that it is automation or get around any site's protection; if a site refuses, it hands over to you.
+- `bridge.py`: the local link between the two (WebSocket on 127.0.0.1; only `chrome-extension://` origins are accepted).
+- `vision.py`: **Qwen3-VL 2B** (open model, Apache-2.0) running locally through llama.cpp looks at a screenshot
+  when the extension hands over and independently checks that the final button is what is on screen.
+- `reminders.py`: one-time Task Scheduler task that shows a Windows notification and then deletes itself.
+
+Setup (once):
+```bat
+backend\venv\Scripts\pip install -r desktop\requirements.txt
+backend\venv\Scripts\python desktop\get_vision.py        :: optional: Qwen3-VL screen checks (about 1.6 GB)
+```
+In Chrome: `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → choose the `desktop\extension`
+folder. Sign in to Swiggy and Uber in Chrome as usual.
+
+Run (with the backend running, see below):
+```bat
+backend\venv\Scripts\python desktop\bhasha_desktop.py
+```
+`BHASHA_API=https://150-230-136-206.sslip.io` uses the hosted models instead of the local backend (faster on a laptop
+on battery). Tests: `backend\venv\Scripts\python -m pytest desktop\tests -q`.
+
+Limits: site layouts change, so each site script can break; it then says so and leaves the page to you. Swiggy's
+cart holds one restaurant, so extra dishes are added only if that restaurant has them. The final pay/book step is
+always the user's.
 
 ## Run it locally (Windows)
 Needs **Python 3.10+**, **Node.js 18+** and **ffmpeg** (recommended, for denoising).
@@ -163,5 +209,5 @@ breakdown, the status (`needs_info`, `awaiting_confirmation`, `executed`, ...), 
 OpenAI Whisper (MIT) · vasista22 Whisper Kannada/Telugu/Hindi models (Apache-2.0) · AI4Bharat IndicVoices (CC-BY-4.0) ·
 Google FLEURS (CC-BY-4.0) · Google MuRIL (Apache-2.0) · faster-whisper / CTranslate2 (MIT) · ONNX Runtime (MIT) ·
 Hugging Face transformers, peft, datasets, tokenizers (Apache-2.0) · audiomentations (MIT) · indic-transliteration (MIT) ·
-Place coordinates © OpenStreetMap contributors (ODbL), via Nominatim · FFmpeg (LGPL/GPL) · FastAPI, React, Vite, segno, lucide (MIT/BSD/ISC). Optional reference baseline: Sarvam AI speech API.
-Uber, Swiggy, Google Maps and Google Calendar are trademarks of their owners; BHASHA AI only opens their public links and is not affiliated with them.
+Place coordinates © OpenStreetMap contributors (ODbL), via Nominatim · FFmpeg (LGPL/GPL) · FastAPI, React, Vite, segno, lucide (MIT/BSD/ISC) · Qwen3-VL-2B-Instruct (Apache-2.0) · llama.cpp (MIT) · websockets (BSD) · sounddevice (MIT) · keyboard (MIT) · Pillow (MIT-CMU). Optional reference baseline: Sarvam AI speech API.
+Uber, Swiggy, Google Maps and Google Calendar are trademarks of their owners; BHASHA AI only opens their public pages (and, with the user's own extension and sign-in, fills them in up to the final step) and is not affiliated with them.

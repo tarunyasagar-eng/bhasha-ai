@@ -1,0 +1,74 @@
+// BHASHA AI extension: connects to the desktop app on this computer only (ws://127.0.0.1), opens the page for each
+// task and runs the site script in it, stage by stage (a stage ends when the site loads a new page).
+const BRIDGE = 'ws://127.0.0.1:8765';
+let ws = null;
+const running = new Map();   // tabId -> { task, stage }
+
+function status(on) {
+  chrome.action.setBadgeText({ text: on ? 'ON' : '' });
+  chrome.action.setBadgeBackgroundColor({ color: '#0d9488' });
+  chrome.action.setTitle({ title: on ? 'BHASHA AI: connected to the desktop app' : 'BHASHA AI: desktop app not running' });
+}
+
+function send(msg) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); }
+
+function connect() {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  try { ws = new WebSocket(BRIDGE); } catch { return; }
+  ws.onopen = () => { status(true); send({ type: 'hello', agent: 'chrome-extension', version: chrome.runtime.getManifest().version }); };
+  ws.onclose = () => { status(false); ws = null; setTimeout(connect, 3000); };
+  ws.onerror = () => {};
+  ws.onmessage = ev => {
+    let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+    if (msg.type === 'task') startTask(msg.id, msg.task);
+    if (msg.type === 'ping') send({ type: 'pong' });
+  };
+}
+
+// The service worker sleeps when idle: an alarm wakes it to reconnect, and traffic every 20 s keeps it awake.
+chrome.alarms?.create('bhasha-reconnect', { periodInMinutes: 0.5 });
+chrome.alarms?.onAlarm.addListener(connect);
+setInterval(() => send({ type: 'keepalive' }), 20000);
+chrome.runtime.onStartup.addListener(connect);
+chrome.runtime.onInstalled.addListener(connect);
+connect();
+
+const FIRST_STAGE = { order_food: 'search', book_ride: 'products', open_orders: 'orders' };
+
+async function startTask(id, task) {
+  send({ type: 'progress', id, message: 'opening ' + task.site });
+  const tab = await chrome.tabs.create({ url: task.url, active: true });
+  const stage = FIRST_STAGE[task.action];
+  // Maps and other pages: opening the right page is the whole task (simple). Otherwise run the site script.
+  running.set(tab.id, { id, task, stage: stage || null, simple: !stage });   // before the page can finish loading
+  const win = await chrome.windows.get(tab.windowId);
+  chrome.windows.update(tab.windowId, win.state === 'minimized' ? { state: 'normal', focused: true } : { focused: true });
+}
+
+chrome.tabs.onUpdated.addListener(async (tabId, info) => {
+  const job = running.get(tabId);
+  if (!job || info.status !== 'complete') return;
+  if (job.simple) { running.delete(tabId); send({ type: 'done', id: job.id, status: 'done', message: 'page_open' }); return; }
+  if (!job.stage) return;                              // in-page navigation while a stage is still running
+  const stage = job.stage; job.stage = null;          // the content script sets the next stage if it navigates
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['common.js', `${job.task.site}.js`] });
+    await chrome.tabs.sendMessage(tabId, { bhasha: 'run', id: job.id, task: job.task, stage });
+  } catch (e) {
+    running.delete(tabId);
+    send({ type: 'done', id: job.id, status: 'failed', message: 'script_error', detail: String(e).slice(0, 200) });
+  }
+});
+
+chrome.tabs.onRemoved.addListener(tabId => {
+  const job = running.get(tabId);
+  if (job) { running.delete(tabId); send({ type: 'done', id: job.id, status: 'cancelled', message: 'tab_closed' }); }
+});
+
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (!msg?.bhasha || !sender.tab) return;
+  const tabId = sender.tab.id, job = running.get(tabId);
+  if (msg.bhasha === 'progress') send({ type: 'progress', id: msg.id, message: msg.message, detail: msg.detail });
+  if (msg.bhasha === 'next_stage' && job) job.stage = msg.stage;          // continue after the page loads
+  if (msg.bhasha === 'done') { running.delete(tabId); send({ type: 'done', id: msg.id, status: msg.status, message: msg.message, detail: msg.detail }); }
+});

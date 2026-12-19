@@ -1,0 +1,8 @@
+# Desktop assistant (installed into the backend's venv: backend\venv\Scripts\pip install -r desktop\requirements.txt)
+requests>=2.31
+numpy>=1.26
+sounddevice>=0.4.6     # microphone
+keyboard>=0.13.5       # Ctrl+Alt+Space hotkey
+pillow>=10.0           # screenshots for the Qwen3-VL screen check
+websockets>=13.0       # local link to the Chrome extension (127.0.0.1 only)
+huggingface_hub>=0.24  # get_vision.py

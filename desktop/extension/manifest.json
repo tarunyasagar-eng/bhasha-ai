@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "BHASHA AI voice assistant",
+  "version": "1.0.0",
+  "description": "Carries out BHASHA AI voice requests in your own Chrome (Swiggy, Uber, Google Maps) and stops before the final pay or book button, which you press yourself.",
+  "permissions": ["tabs", "scripting", "alarms"],
+  "host_permissions": [
+    "https://www.swiggy.com/*",
+    "https://m.uber.com/*",
+    "https://auth.uber.com/*",
+    "https://riders.uber.com/*",
+    "https://www.google.com/maps/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "BHASHA AI: not connected to the desktop app" },
+  "minimum_chrome_version": "116"
+}

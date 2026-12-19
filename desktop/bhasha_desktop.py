@@ -1,0 +1,410 @@
+"""BHASHA AI desktop assistant.
+
+    backend\\venv\\Scripts\\python desktop\\bhasha_desktop.py          (the backend must be running; see README)
+
+Press Ctrl+Alt+Space (or the mic button) and speak in Telugu, Hindi, Kannada, English or a mix. The request goes to
+the BHASHA backend (our Whisper + MuRIL models, on this computer by default), then the assistant carries it out:
+in Chrome through the BHASHA extension (Swiggy, Uber, Google Maps) or in Windows (reminders). It always stops
+before the final pay / book step, which the user presses.
+"""
+from __future__ import annotations
+
+import os
+import queue
+import sys
+import threading
+import time
+import tkinter as tk
+import uuid
+import webbrowser
+from datetime import datetime
+from pathlib import Path
+from tkinter import ttk
+
+import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audio  # noqa: E402
+import planner  # noqa: E402
+import reminders  # noqa: E402
+import vision  # noqa: E402
+from bridge import Bridge  # noqa: E402
+from messages import say  # noqa: E402
+
+API = os.getenv("BHASHA_API", "http://127.0.0.1:8000").rstrip("/")
+HOTKEY = os.getenv("BHASHA_HOTKEY", "ctrl+alt+space")
+LANGS = [("Auto", "auto"), ("తెలుగు", "te"), ("हिन्दी", "hi"), ("ಕನ್ನಡ", "kn"), ("English", "en")]
+DONE_KEYS = {"final_step": None, "page_open": "page_open", "sign_in": "sign_in", "address": "address",
+             "cart_has_other_restaurant": "cart_has_other_restaurant", "vehicle_unavailable": "vehicle_unavailable",
+             "no_match": "no_match", "no_results": "no_match", "orders_open": "orders_open", "cancel_here": "cancel_here"}
+TEAL, INK, MUTED, BG = "#0d9488", "#0f172a", "#64748b", "#f8fafc"
+
+
+ASK_EN = {"from_location": "Where are you starting from?", "to_location": "Where do you want to go?",
+          "items": "What should I order?", "reminder_text": "What should I remind you about?",
+          "reminder_datetime": "At what time?"}
+
+
+def english_prompt(r: dict) -> str:
+    """English version of the backend's reply, spoken when Windows has no voice for the user's language."""
+    if (r.get("reply_language") or "en").startswith("en"):
+        return r.get("reply") or ""
+    missing = r.get("missing_fields") or []
+    if r.get("status") == "needs_info" and missing:
+        return " ".join(ASK_EN.get(m, "") for m in missing[:2]).strip() or "Please tell me a little more."
+    if r.get("status") == "nothing_pending":
+        return "There's nothing waiting for a yes right now. What would you like to do?"
+    if r.get("status") == "cancelled":
+        return "Okay, I won't do that."
+    return "Sorry, I didn't get that. Please say it again."
+
+
+class App:
+    def __init__(self, root: tk.Tk):
+        self.root, self.q = root, queue.Queue()
+        self.session = "desk-" + uuid.uuid4().hex[:8]
+        self.lang = "auto"
+        self.reply_lang = "en"
+        self.busy = False
+        self.stop_rec = threading.Event()
+        self.last_site: str | None = None
+        self.tasks: dict[str, dict] = {}
+        self.pending_reminder: dict | None = None
+        self._build()
+        self.bridge = Bridge(lambda m: self.q.put(("bridge", m))).start()
+        if self.bridge.error:
+            self.log("The assistant is already running (port 8765 busy). Close the other window.")
+        self._hotkey()
+        threading.Thread(target=self._check_backend, daemon=True).start()
+        self.vision = vision.Vision() if os.getenv("BHASHA_VISION", "1") != "0" else None
+        if self.vision:
+            threading.Thread(target=lambda: self.q.put(("vision", self.vision.start())), daemon=True).start()
+        root.after(100, self._pump)
+
+    # -- window --------------------------------------------------------------------------------------------------
+    def _build(self):
+        r = self.root
+        r.title("BHASHA AI")
+        r.configure(bg=BG)
+        r.geometry("420x620")
+        r.attributes("-topmost", True)
+        st = ttk.Style()
+        st.theme_use("clam")
+        st.configure("TCombobox", padding=4)
+
+        top = tk.Frame(r, bg=BG)
+        top.pack(fill="x", padx=16, pady=(14, 4))
+        tk.Label(top, text="BHASHA AI", font=("Segoe UI Semibold", 16), fg=INK, bg=BG).pack(side="left")
+        self.ext_dot = tk.Label(top, text="● Chrome", font=("Segoe UI", 9), fg="#dc2626", bg=BG)
+        self.ext_dot.pack(side="right")
+        self.api_dot = tk.Label(top, text="● models", font=("Segoe UI", 9), fg=MUTED, bg=BG)
+        self.api_dot.pack(side="right", padx=8)
+        self.vis_dot = tk.Label(top, text="● vision", font=("Segoe UI", 9), fg=MUTED, bg=BG)
+        self.vis_dot.pack(side="right")
+
+        row = tk.Frame(r, bg=BG)
+        row.pack(fill="x", padx=16, pady=4)
+        tk.Label(row, text="Language", font=("Segoe UI", 10), fg=MUTED, bg=BG).pack(side="left")
+        self.lang_box = ttk.Combobox(row, values=[n for n, _ in LANGS], state="readonly", width=10)
+        self.lang_box.current(0)
+        self.lang_box.bind("<<ComboboxSelected>>", lambda e: setattr(self, "lang", LANGS[self.lang_box.current()][1]))
+        self.lang_box.pack(side="left", padx=8)
+
+        self.mic = tk.Button(r, text="🎤  Speak", font=("Segoe UI Semibold", 14), fg="white", bg=TEAL, bd=0,
+                             activebackground="#0f766e", activeforeground="white", cursor="hand2",
+                             command=self.toggle_listen)
+        self.mic.pack(fill="x", padx=16, pady=(10, 2), ipady=10)
+        tk.Label(r, text=f"or press {HOTKEY.replace('+', ' + ').title()}", font=("Segoe UI", 9), fg=MUTED,
+                 bg=BG).pack()
+        self.level = tk.Canvas(r, height=6, bg="#e2e8f0", highlightthickness=0)
+        self.level.pack(fill="x", padx=16, pady=(6, 8))
+        self.level_bar = self.level.create_rectangle(0, 0, 0, 6, fill=TEAL, width=0)
+
+        self.status = tk.Label(r, text="Ready", font=("Segoe UI", 10), fg=MUTED, bg=BG, anchor="w")
+        self.status.pack(fill="x", padx=16)
+        self.heard = tk.Label(r, text="", font=("Nirmala UI", 12), fg=INK, bg=BG, wraplength=385, justify="left",
+                              anchor="w")
+        self.heard.pack(fill="x", padx=16, pady=(6, 0))
+        self.meta = tk.Label(r, text="", font=("Consolas", 9), fg=MUTED, bg=BG, wraplength=385, justify="left",
+                             anchor="w")
+        self.meta.pack(fill="x", padx=16)
+        self.reply = tk.Label(r, text="", font=("Nirmala UI", 12, "bold"), fg=TEAL, bg=BG, wraplength=385,
+                              justify="left", anchor="w")
+        self.reply.pack(fill="x", padx=16, pady=(8, 4))
+
+        self.actions = tk.Frame(r, bg=BG)
+        self.actions.pack(fill="x", padx=16, pady=4)
+
+        typed = tk.Frame(r, bg=BG)
+        typed.pack(fill="x", padx=16, pady=(4, 6))
+        self.entry = tk.Entry(typed, font=("Nirmala UI", 11), relief="solid", bd=1)
+        self.entry.pack(side="left", fill="x", expand=True, ipady=4)
+        self.entry.bind("<Return>", lambda e: self.send_text())
+        tk.Button(typed, text="Send", command=self.send_text, bd=0, bg="#e2e8f0", padx=10).pack(side="left", padx=(6, 0))
+
+        tk.Label(r, text="Steps", font=("Segoe UI Semibold", 10), fg=INK, bg=BG, anchor="w").pack(fill="x", padx=16)
+        self.steps = tk.Listbox(r, font=("Segoe UI", 9), height=8, bd=0, highlightthickness=0, bg="white", fg=INK)
+        self.steps.pack(fill="both", expand=True, padx=16, pady=(2, 14))
+
+    def log(self, text: str):
+        self.steps.insert("end", f"{datetime.now():%H:%M:%S}  {text}")
+        self.steps.see("end")
+
+    def set_status(self, text: str):
+        self.status.config(text=text)
+
+    def _clear_actions(self):
+        for w in self.actions.winfo_children():
+            w.destroy()
+
+    def _button(self, text, cmd, primary=False):
+        tk.Button(self.actions, text=text, command=cmd, bd=0, padx=12, pady=6, cursor="hand2",
+                  bg=TEAL if primary else "#e2e8f0", fg="white" if primary else INK,
+                  font=("Segoe UI Semibold" if primary else "Segoe UI", 10)).pack(side="left", padx=(0, 8))
+
+    # -- background helpers --------------------------------------------------------------------------------------
+    def _hotkey(self):
+        try:
+            import keyboard
+            keyboard.add_hotkey(HOTKEY, lambda: self.q.put(("hotkey", None)))
+        except Exception as e:  # keyboard hooks can be unavailable (e.g. some remote sessions)
+            self.log(f"Hotkey unavailable ({e}); use the button.")
+
+    def _check_backend(self):
+        try:
+            h = requests.get(f"{API}/api/health", timeout=5).json()
+            self.q.put(("api", h.get("status") == "healthy"))
+        except requests.RequestException:
+            self.q.put(("api", False))
+
+    def _pump(self):
+        try:
+            while True:
+                kind, data = self.q.get_nowait()
+                getattr(self, f"_on_{kind}")(data)
+        except queue.Empty:
+            pass
+        self.root.after(80, self._pump)
+
+    def _on_api(self, ok):
+        self.api_dot.config(fg=TEAL if ok else "#dc2626")
+        if not ok:
+            self.log(f"Backend not reachable at {API}. Start it first (see README).")
+
+    def _on_vision(self, ok):
+        self.vision_ok = bool(ok)
+        self.vis_dot.config(fg=TEAL if ok else "#dc2626")
+        self.log("Qwen3-VL screen checks ready" if ok else
+                 "Qwen3-VL not available (see README); the extension's own checks still apply")
+
+    def _screen_check(self, site: str, extension_says_final: bool):
+        """Second opinion from Qwen3-VL on what is actually on screen, after the extension hands over."""
+        if not getattr(self, "vision_ok", False):
+            return
+
+        def work():
+            time.sleep(1.2)                      # let the page settle and the highlight appear
+            try:
+                self.q.put(("vision_result", (site, extension_says_final, self.vision.final_step_check(site))))
+            except Exception as e:
+                self.q.put(("error", f"Screen check failed: {e}"))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_vision_result(self, data):
+        site, ext_final, res = data
+        self.log(f"   screen check (Qwen3-VL, {res['s']} s): {res['answer'][:70]}")
+        if ext_final and res["final"] is False:
+            self.set_status("Please check the screen: the final button isn't clearly visible.")
+
+    def _on_hotkey(self, _):
+        self.root.deiconify()
+        self.toggle_listen()
+
+    def _on_level(self, v):
+        self.level.coords(self.level_bar, 0, 0, int(self.level.winfo_width() * v), 6)
+
+    # -- voice / text turn ---------------------------------------------------------------------------------------
+    def toggle_listen(self):
+        if self.busy == "listening":
+            self.stop_rec.set()
+            return
+        if self.busy:
+            return
+        audio.stop_speaking()
+        self.busy = "listening"
+        self.stop_rec.clear()
+        self.mic.config(text="■  Listening… (tap when done)", bg="#dc2626")
+        self.set_status("Listening…")
+        threading.Thread(target=self._listen_worker, daemon=True).start()
+
+    def _listen_worker(self):
+        try:
+            wav = audio.record(self.stop_rec, on_level=lambda v: self.q.put(("level", v)))
+        except Exception as e:
+            self.q.put(("error", f"Microphone problem: {e}"))
+            return
+        self.q.put(("level", 0))
+        if not wav:
+            self.q.put(("error", "I didn't hear anything."))
+            return
+        self.q.put(("thinking", None))
+        try:
+            r = requests.post(f"{API}/api/voice", files={"file": ("utterance.wav", wav, "audio/wav")},
+                              data={"session_id": self.session, "language": self.lang}, timeout=120)
+            r.raise_for_status()
+            self.q.put(("turn", r.json()))
+        except requests.RequestException as e:
+            self.q.put(("error", f"Backend error: {e}"))
+
+    def send_text(self):
+        text = self.entry.get().strip()
+        if not text or self.busy:
+            return
+        self.entry.delete(0, "end")
+        self.busy = "thinking"
+        self._on_thinking(None)
+
+        def work():
+            try:
+                r = requests.post(f"{API}/api/text", json={"text": text, "session_id": self.session}, timeout=60)
+                r.raise_for_status()
+                self.q.put(("turn", r.json()))
+            except requests.RequestException as e:
+                self.q.put(("error", f"Backend error: {e}"))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_thinking(self, _):
+        self.busy = "thinking"
+        self.mic.config(text="…  Understanding", bg=MUTED)
+        self.set_status("Understanding…")
+
+    def _idle(self):
+        self.busy = False
+        self.mic.config(text="🎤  Speak", bg=TEAL)
+
+    def _on_error(self, text):
+        self._idle()
+        self.set_status(text)
+        self.log(text)
+
+    def _speak(self, native: str, english: str):
+        self.reply.config(text=native)
+        lang = self.reply_lang if self.reply_lang in ("hi", "te", "kn") else "en"
+        threading.Thread(target=lambda: audio.speak(native, lang) or audio.speak(english, "en"), daemon=True).start()
+
+    def _say(self, key: str, **kw):
+        native, english = say(key, self.reply_lang, **kw)
+        self._speak(native, english)
+        self.log(english)
+
+    def _on_turn(self, r: dict):
+        self._idle()
+        self._clear_actions()
+        self.reply_lang = (self.lang if self.lang != "auto" else (r.get("reply_language") or "en")[:2])
+        intent, status, slots = r.get("intent"), r.get("status"), r.get("slots") or {}
+        asr = r.get("asr") or {}
+        self.heard.config(text=f"“{r.get('transcript', '')}”")
+        conf = r.get("confidence")
+        timing = f" · speech {asr.get('latency_ms')} ms" if asr.get("latency_ms") else ""
+        self.meta.config(text=f"{intent} · confidence {round((conf or 0) * 100)}%{timing}\n" + ", ".join(
+            f"{k}={v}" for k, v in slots.items() if v not in (None, [], "")))
+        self.set_status(status.replace("_", " "))
+        self.log(f"heard: {r.get('transcript', '')[:60]}  →  {intent} ({status})")
+
+        if status in ("awaiting_confirmation", "executed") and intent not in ("UNKNOWN", None):
+            # The assistant acts in the real app now; the user's final click there is the confirmation.
+            requests.post(f"{API}/api/session/reset", json={"session_id": self.session}, timeout=5)
+            self.session = "desk-" + uuid.uuid4().hex[:8]
+            self.act(planner.plan(intent, slots, self.last_site))
+            return
+        # Ask for what's missing / didn't understand: the backend's reply is already in the user's language.
+        self._speak(r.get("reply") or "", english_prompt(r))
+        if status == "needs_info":
+            self.root.after(2600 + 45 * len(r.get("reply") or ""), self.toggle_listen)   # answer hands-free
+
+    # -- doing the task ------------------------------------------------------------------------------------------
+    def act(self, task: dict):
+        kind = task["kind"]
+        if kind == "none":
+            return self._say(task.get("say", "not_understood"))
+        if kind == "windows":
+            return self._offer_reminder(task)
+        self.last_site = task["site"] if task["site"] in ("swiggy", "uber") else self.last_site
+        if task.get("note"):
+            self._say(task["note"])
+        tid = self.bridge.send_task(task)
+        if not tid:
+            webbrowser.open(task["url"])
+            return self._say("no_extension")
+        self.tasks[tid] = task
+        if not task.get("note"):
+            self._say("opening", site=task["site"])
+        self.log(f"→ {task['site']}: {task.get('summary', '')}")
+
+    def _on_bridge(self, m: dict):
+        if m.get("type") == "extension":
+            self.ext_dot.config(fg=TEAL if m["connected"] else "#dc2626")
+            self.log("Chrome extension connected" if m["connected"] else "Chrome extension disconnected")
+            return
+        if m.get("type") == "hello":
+            return
+        task = self.tasks.get(m.get("id"), {})
+        if m.get("type") == "progress":
+            detail = m.get("detail")
+            self.log(f"   {m.get('message')}{': ' + str(detail) if detail else ''}")
+            return
+        if m.get("type") == "done":
+            self.tasks.pop(m.get("id"), None)
+            msg, detail = m.get("message"), m.get("detail") if isinstance(m.get("detail"), dict) else {}
+            self.log(f"   done: {m.get('status')} / {msg}")
+            if task.get("note") and msg == "page_open":
+                return                       # already explained why it's a Maps route
+            if task.get("site") in ("swiggy", "uber") and m.get("status") in ("ready", "needs_user"):
+                self._screen_check(task["site"], msg == "final_step")
+            if msg == "final_step":
+                if task.get("site") == "swiggy":
+                    total = f" ({detail.get('total')})" if detail.get("total") else ""
+                    return self._say("ready_food", total=total)
+                fare = f" ({detail.get('fare')})" if detail.get("fare") else ""
+                return self._say("ready_ride", option=detail.get("option") or "The ride", fare=fare)
+            key = DONE_KEYS.get(msg) or ("failed" if m.get("status") == "failed" else "handed_over")
+            what = m.get("detail") if isinstance(m.get("detail"), str) else ""
+            self._say(key, site=task.get("site", ""), what=what)
+
+    def _offer_reminder(self, task: dict):
+        at = datetime.fromisoformat(task["at"])
+        when = at.strftime("%I:%M %p, %d %b").lstrip("0")
+        self.pending_reminder = task
+        self._say("reminder_ask", text=task["text"], when=when)
+        self._button("Set reminder", self._set_reminder, primary=True)
+        self._button("Google Calendar", lambda: webbrowser.open(task["calendar_url"]))
+        self._button("Cancel", self._clear_actions)
+
+    def _set_reminder(self):
+        task, self.pending_reminder = self.pending_reminder, None
+        self._clear_actions()
+        if not task:
+            return
+        res = reminders.schedule(task["text"], datetime.fromisoformat(task["at"]))
+        if res["ok"]:
+            at = datetime.fromisoformat(task["at"])
+            self._say("reminder_set", when=at.strftime("%I:%M %p").lstrip("0"))
+            self.log(f"   Windows reminder created: {res['name']}")
+        else:
+            self.log(f"   reminder failed: {res['error']}")
+            self._say("failed")
+
+
+def main():
+    root = tk.Tk()
+    app = App(root)
+    try:
+        root.mainloop()
+    finally:
+        app.bridge.stop()
+        if app.vision:
+            app.vision.stop()
+
+
+if __name__ == "__main__":
+    main()
