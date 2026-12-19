@@ -27,7 +27,9 @@ MODEL = DIR / "Qwen3VL-2B-Instruct-Q4_K_M.gguf"
 MMPROJ = DIR / "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf"
 PORT = int(os.getenv("BHASHA_VISION_PORT", "8081"))
 URL = f"http://127.0.0.1:{PORT}"
-SHOT_WIDTH = int(os.getenv("BHASHA_VISION_WIDTH", "1024"))   # smaller screenshot = fewer image tokens = faster on CPU
+# Image size drives the time on CPU (measured on a Core 7 150U: 512 px 7 s, 640 px 12 s, 800 px 22 s, 1600 px 87 s),
+# so the check looks at a 640-px crop around the button the extension highlighted rather than the whole screen.
+SHOT_WIDTH = int(os.getenv("BHASHA_VISION_WIDTH", "640"))
 
 
 def installed() -> bool:
@@ -69,9 +71,16 @@ class Vision:
 
     # -- questions -----------------------------------------------------------------------------------------------
     @staticmethod
-    def screenshot():
+    def screenshot(focus: dict | None = None):
+        """Screen grab; with focus={"fx", "fy"} (the highlighted button's centre as fractions of the screen),
+        a crop of about 45% x 40% of the screen around it, so text stays legible at SHOT_WIDTH."""
         from PIL import ImageGrab
         img = ImageGrab.grab()
+        if focus and 0 <= focus.get("fx", -1) <= 1 and 0 <= focus.get("fy", -1) <= 1:
+            w, h = img.width * 0.45, img.height * 0.40
+            cx, cy = focus["fx"] * img.width, focus["fy"] * img.height
+            left, top = min(max(0, cx - w / 2), img.width - w), min(max(0, cy - h * 0.6), img.height - h)
+            img = img.crop((round(left), round(top), round(left + w), round(top + h)))
         if img.width > SHOT_WIDTH:
             img = img.resize((SHOT_WIDTH, round(img.height * SHOT_WIDTH / img.width)))
         return img
@@ -90,12 +99,12 @@ class Vision:
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"].strip(), time.time() - t0
 
-    def final_step_check(self, site: str, image=None) -> dict:
+    def final_step_check(self, site: str, focus: dict | None = None, image=None) -> dict:
         """Is the screen showing the last step before paying / booking on `site`? {"final": bool|None, "answer", "s"}."""
         q = (f"This is a screenshot of a computer screen showing {site} in a web browser. Is there a button to "
              "pay, place the order, or request/book the ride (for example 'Proceed to Pay', 'Place Order' or "
              "'Request')? Answer YES or NO, then name the button in a few words.")
-        ans, secs = self.ask(q, image)
+        ans, secs = self.ask(q, image or self.screenshot(focus))
         verdict = True if re.match(r"\W*yes", ans, re.I) else False if re.match(r"\W*no", ans, re.I) else None
         return {"final": verdict, "answer": ans, "s": round(secs, 1)}
 

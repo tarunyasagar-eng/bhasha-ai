@@ -70,5 +70,5 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   const tabId = sender.tab.id, job = running.get(tabId);
   if (msg.bhasha === 'progress') send({ type: 'progress', id: msg.id, message: msg.message, detail: msg.detail });
   if (msg.bhasha === 'next_stage' && job) job.stage = msg.stage;          // continue after the page loads
-  if (msg.bhasha === 'done') { running.delete(tabId); send({ type: 'done', id: msg.id, status: msg.status, message: msg.message, detail: msg.detail }); }
+  if (msg.bhasha === 'done') { running.delete(tabId); send({ type: 'done', id: msg.id, status: msg.status, message: msg.message, detail: msg.detail, focus: msg.focus }); }
 });

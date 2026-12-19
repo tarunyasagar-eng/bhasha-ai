@@ -24,7 +24,8 @@ if (!window.__bhasha) {
 
   let ctx = { id: null, task: null };
   const report = (message, detail) => chrome.runtime.sendMessage({ bhasha: 'progress', id: ctx.id, message, detail });
-  const finish = (status, message, detail) => chrome.runtime.sendMessage({ bhasha: 'done', id: ctx.id, status, message, detail });
+  const finish = (status, message, detail) =>
+    chrome.runtime.sendMessage({ bhasha: 'done', id: ctx.id, status, message, detail, focus: ctx.focus || null });
   const nextStage = stage => chrome.runtime.sendMessage({ bhasha: 'next_stage', id: ctx.id, stage });
 
   // Never press the booking / payment button, whatever a site script asks for.
@@ -43,6 +44,9 @@ if (!window.__bhasha) {
     el.style.outlineOffset = '3px';
     el.style.boxShadow = '0 0 0 10px rgba(13,148,136,.25)';
     const r = el.getBoundingClientRect();
+    // centre of the button on the physical screen, as fractions (for the Qwen3-VL screen check's crop)
+    const top = screenY + (outerHeight - innerHeight), left = screenX + (outerWidth - innerWidth) / 2;
+    ctx.focus = { fx: (left + r.left + r.width / 2) / screen.width, fy: (top + r.top + r.height / 2) / screen.height };
     const tip = document.createElement('div');
     tip.id = 'bhasha-hint';
     tip.textContent = label;

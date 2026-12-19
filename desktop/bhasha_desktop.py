@@ -2,7 +2,7 @@
 
     backend\\venv\\Scripts\\python desktop\\bhasha_desktop.py          (the backend must be running; see README)
 
-Press Ctrl+Alt+Space (or the mic button) and speak in Telugu, Hindi, Kannada, English or a mix. The request goes to
+Press Ctrl+Alt+B (or the mic button) and speak in Telugu, Hindi, Kannada, English or a mix. The request goes to
 the BHASHA backend (our Whisper + MuRIL models, on this computer by default), then the assistant carries it out:
 in Chrome through the BHASHA extension (Swiggy, Uber, Google Maps) or in Windows (reminders). It always stops
 before the final pay / book step, which the user presses.
@@ -32,7 +32,7 @@ from bridge import Bridge  # noqa: E402
 from messages import say  # noqa: E402
 
 API = os.getenv("BHASHA_API", "http://127.0.0.1:8000").rstrip("/")
-HOTKEY = os.getenv("BHASHA_HOTKEY", "ctrl+alt+space")
+HOTKEY = os.getenv("BHASHA_HOTKEY", "ctrl+alt+b")   # Ctrl+Alt+Space is taken by the Claude app
 LANGS = [("Auto", "auto"), ("తెలుగు", "te"), ("हिन्दी", "hi"), ("ಕನ್ನಡ", "kn"), ("English", "en")]
 DONE_KEYS = {"final_step": None, "page_open": "page_open", "sign_in": "sign_in", "address": "address",
              "cart_has_other_restaurant": "cart_has_other_restaurant", "vehicle_unavailable": "vehicle_unavailable",
@@ -197,7 +197,7 @@ class App:
         self.log("Qwen3-VL screen checks ready" if ok else
                  "Qwen3-VL not available (see README); the extension's own checks still apply")
 
-    def _screen_check(self, site: str, extension_says_final: bool):
+    def _screen_check(self, site: str, extension_says_final: bool, focus: dict | None = None):
         """Second opinion from Qwen3-VL on what is actually on screen, after the extension hands over."""
         if not getattr(self, "vision_ok", False):
             return
@@ -205,7 +205,7 @@ class App:
         def work():
             time.sleep(1.2)                      # let the page settle and the highlight appear
             try:
-                self.q.put(("vision_result", (site, extension_says_final, self.vision.final_step_check(site))))
+                self.q.put(("vision_result", (site, extension_says_final, self.vision.final_step_check(site, focus))))
             except Exception as e:
                 self.q.put(("error", f"Screen check failed: {e}"))
         threading.Thread(target=work, daemon=True).start()
@@ -360,7 +360,7 @@ class App:
             if task.get("note") and msg == "page_open":
                 return                       # already explained why it's a Maps route
             if task.get("site") in ("swiggy", "uber") and m.get("status") in ("ready", "needs_user"):
-                self._screen_check(task["site"], msg == "final_step")
+                self._screen_check(task["site"], msg == "final_step", m.get("focus"))
             if msg == "final_step":
                 if task.get("site") == "swiggy":
                     total = f" ({detail.get('total')})" if detail.get("total") else ""

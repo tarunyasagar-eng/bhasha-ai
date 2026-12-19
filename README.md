@@ -40,7 +40,7 @@ request out in Chrome and Windows and stops before the final pay/book click, and
 | Ticket / ride / delivery | Self-contained **demo services** that behave like real ones (IDs, fares, QR tickets, status over time, voice status checks and cancellation), shown next to the real-app buttons. Official partner APIs (ONDC, Namma Yatri, Uber, metro ticketing) are the production path |
 
 ## Desktop assistant: it does the task in the real app
-Press **Ctrl+Alt+Space** and speak. The assistant understands the request with the models below, then does it on
+Press **Ctrl+Alt+B** and speak. The assistant understands the request with the models below, then does it on
 screen in your own Chrome and in Windows, step by step, and **stops at the final Pay / Book / Request button,
 which you press**.
 
