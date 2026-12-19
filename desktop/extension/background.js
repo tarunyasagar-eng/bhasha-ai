@@ -37,12 +37,23 @@ const FIRST_STAGE = { order_food: 'search', book_ride: 'products', open_orders: 
 
 async function startTask(id, task) {
   send({ type: 'progress', id, message: 'opening ' + task.site });
-  const tab = await chrome.tabs.create({ url: task.url, active: true });
   const stage = FIRST_STAGE[task.action];
+  // Chrome can be running with no window open (background apps): then open one instead of a tab.
+  const wins = await chrome.windows.getAll({ windowTypes: ['normal'] });
+  let tab;
+  if (!wins.length) {
+    const w = await chrome.windows.create({ url: task.url, focused: true, state: 'maximized' });
+    tab = w.tabs[0];
+  } else {
+    const target = wins.find(w => w.focused) || wins[wins.length - 1];
+    tab = await chrome.tabs.create({ url: task.url, active: true, windowId: target.id });
+  }
   // Maps and other pages: opening the right page is the whole task (simple). Otherwise run the site script.
   running.set(tab.id, { id, task, stage: stage || null, simple: !stage });   // before the page can finish loading
   const win = await chrome.windows.get(tab.windowId);
-  chrome.windows.update(tab.windowId, win.state === 'minimized' ? { state: 'normal', focused: true } : { focused: true });
+  // Windows may refuse to bring Chrome forward from the background; drawAttention flashes it in the taskbar,
+  // and the desktop app also raises the window.
+  chrome.windows.update(tab.windowId, { ...(win.state === 'minimized' ? { state: 'maximized' } : {}), focused: true, drawAttention: true });
 }
 
 chrome.tabs.onUpdated.addListener(async (tabId, info) => {

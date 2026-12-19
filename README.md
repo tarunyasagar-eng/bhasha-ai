@@ -60,6 +60,7 @@ How it works (`desktop/`):
   already signed into, finds elements by the sites' own labels (Swiggy `data-testid`s, visible text and prices on
   Uber), refuses to press any button matching the final-step pattern, and highlights that button instead. It does
   not hide that it is automation or get around any site's protection; if a site refuses, it hands over to you.
+- `winctl.py`: starts Chrome if it is closed and brings its window to the front.
 - `bridge.py`: the local link between the two (WebSocket on 127.0.0.1; only `chrome-extension://` origins are accepted).
 - `vision.py`: **Qwen3-VL 2B** (open model, Apache-2.0) running locally through llama.cpp looks at a screenshot
   when the extension hands over and independently checks that the final button is what is on screen.
@@ -77,8 +78,9 @@ Run (with the backend running, see below):
 ```bat
 backend\venv\Scripts\python desktop\bhasha_desktop.py
 ```
-`BHASHA_API=https://150-230-136-206.sslip.io` uses the hosted models instead of the local backend (faster on a laptop
-on battery). Tests: `backend\venv\Scripts\python -m pytest desktop\tests -q`.
+The window has a **Server (fast) / This laptop (private)** switch: our Oracle server answers in about 2 s; this
+laptop keeps audio on the machine but takes 12-14 s per request on battery. If one is unreachable it switches to
+the other. The language choice is remembered (Auto can mistake Telugu for Hindi on short clips). Tests: `backend\venv\Scripts\python -m pytest desktop\tests -q`.
 
 Limits: site layouts change, so each site script can break; it then says so and leaves the page to you. Swiggy's
 cart holds one restaurant, so extra dishes are added only if that restaurant has them. The final pay/book step is

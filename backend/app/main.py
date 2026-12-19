@@ -58,7 +58,7 @@ def startup():
             if os.getenv("ASR_PROVIDER", "whisper").lower() == "whisper":
                 for lang in asr.SUPPORTED:                      # load every language model once, up front
                     asr._load_whisper(asr.model_for(lang))
-                asr._load_whisper(os.getenv("WHISPER_LID_MODEL", "base"))
+                asr._load_whisper(os.getenv("WHISPER_LID_MODEL", "small"))
         except Exception as e:  # warm-up is best effort
             print("warm-up skipped:", e)
     if os.getenv("WARMUP", "1") != "0":

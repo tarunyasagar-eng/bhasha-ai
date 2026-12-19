@@ -154,3 +154,28 @@ def test_slot_scores_normalise_values(ev):
 def test_calibration_perfect_confidence_has_zero_ece(ev):
     recs = [{"intent": "A", "pred_intent": "A", "gold_slots": {}, "pred_slots": {}, "confidence": 0.95}] * 10
     assert ev.calibration(recs, 0.55)["ece"] == pytest.approx(0.05, abs=1e-6)
+
+
+# -- desktop testing, Dec 2026: errors seen in real speech ---------------------------------------------------------
+def test_glued_loanwords_are_split_but_place_names_stay_whole():
+    from app import lexicon
+    assert [lexicon.romanize(w) for w in lexicon.clean_words("క్యాబ్\u200cబుక్\u200c చేయి")] == ["cab", "book", "cheyi"]
+    assert lexicon.clean_words("charminar se cabbook karo") == ["charminar", "se", "cab", "book", "karo"]
+    assert lexicon.clean_words("కూకట్\u200cపల్లికి") == ["కూకట్\u200cపల్లికి"]
+
+
+def test_misheard_and_sound_alike_places():
+    from app import lexicon
+    assert lexicon.place("Hinsabad") == "Shamshabad"          # Telugu model's version of "Shamshabad"
+    assert lexicon.place("sikundrabad") == "Secunderabad"
+    assert lexicon.place("indra nagar") == "Indiranagar"
+    for not_a_place in ("office", "bus stand", "masala dosa", "my house"):
+        assert lexicon.place(not_a_place) not in lexicon._KNOWN
+
+
+def test_misheard_telugu_cab_request_is_a_ride_not_navigation():
+    from datetime import datetime
+    from app import nlu_local
+    f = nlu_local.understand("హింసాబాద్\u200c నుంచి కూకట్\u200cపల్లికి క్యాబ్\u200cబుక్\u200c చేయి", None, datetime(2026, 12, 20, 9))
+    assert f["intent"] == "BOOK_RIDE"
+    assert (f["slots"]["from_location"], f["slots"]["to_location"]) == ("Shamshabad", "Kukatpally")

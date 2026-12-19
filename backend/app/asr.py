@@ -94,7 +94,7 @@ def model_for(lang: str) -> str:
 def detect_language(audio, fallback: str | None = None) -> tuple[str, float]:
     """Spoken-language guess among kn/te/hi/en with a small stock Whisper. Kannada is often missed by
     Whisper's detector, so an unsure guess defers to the conversation's language (fallback)."""
-    model = _load_whisper(os.getenv("WHISPER_LID_MODEL", "base"))
+    model = _load_whisper(os.getenv("WHISPER_LID_MODEL", "small"))   # "base" took Telugu for Hindi in testing
     _, _, probs = model.detect_language(audio)
     ours = {l: p for l, p in probs if l in SUPPORTED}
     total = sum(ours.values()) or 1.0

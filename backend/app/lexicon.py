@@ -42,6 +42,9 @@ _CANON.update({"bangalore airport": "Airport", "kia": "Airport", "mg road": "MG 
                "silkboard": "Silk Board", "majestic bus stand": "Majestic", "gurugram": "Gurgaon",
                "hitec city": "Hitech City", "hi tech city": "Hitech City", "high tech city": "Hitech City",
                "cyberabad": "Hitech City", "secunderabad station": "Secunderabad", "rgia": "Shamshabad"})
+# How our speech models have actually misheard place names in testing (Telugu model: "Shamshabad" -> "Hinsabad").
+_CANON.update({"hinsabad": "Shamshabad", "himsabad": "Shamshabad", "hamsabad": "Shamshabad",
+               "simsabad": "Shamshabad", "shamsabad airport": "Shamshabad", "shamshabad airport": "Shamshabad"})
 
 def _phon(text: str) -> str:
     """Rough phonetic key for romanised Indian place names (spelling-insensitive)."""
@@ -107,9 +110,11 @@ def place(text: str) -> str | None:
     pk = _phon(key)
     if pk in _PHON:
         return _PHON[pk]
-    match = difflib.get_close_matches(pk, list(_PHON), n=1, cutoff=0.86)
-    if match and len(pk) >= 5:
-        return _PHON[match[0]]
+    # Close by sound, and clearly closer to one place than to any other (so "Hinsabad" doesn't become Hyderabad).
+    scored = sorted(((difflib.SequenceMatcher(None, pk, k).ratio(), k) for k in _PHON), reverse=True)[:2]
+    if len(pk) >= 5 and scored and scored[0][0] >= 0.80 and (
+            len(scored) < 2 or scored[0][0] - scored[1][0] >= 0.1 or _PHON[scored[0][1]] == _PHON[scored[1][1]]):
+        return _PHON[scored[0][1]]
     return " ".join(w[:1].upper() + w[1:] if w.isascii() else w for w in raw.split())
 
 
@@ -299,6 +304,24 @@ def detect_lang(words: list[str], hint: str | None = None) -> str:
     return best if scores[best] > 0 else "en"
 
 
+_LOAN_ROOTS = {"cab", "book", "booking", "ticket", "auto", "bike", "taxi", "order", "metro", "bus"}
+_JOINED_LATIN = re.compile(r"^(cab|auto|bike|taxi|ticket|metro|bus)(book|booking|bukk?)$", re.I)
+
+
+def _split_joined(word: str) -> list[str]:
+    """Speech models glue English loanwords together: Telugu "క్యాబ్‌బుక్‌" (cab+ZWNJ+book), Roman "cabbook".
+    Split only when the parts are known loanwords, so names written with the same joiner ("కూకట్‌పల్లి") stay whole."""
+    m = _JOINED_LATIN.match(word)
+    if m:
+        return [m.group(1), m.group(2)]
+    parts = [p for p in word.split("\u200c") if p]
+    if len(parts) > 1 and _has_native(word):
+        roman = [romanize(p) for p in parts]
+        if sum(r in _LOAN_ROOTS for r in roman) >= len(parts) - 1 and any(r in _LOAN_ROOTS for r in roman):
+            return parts
+    return [word]
+
+
 def clean_words(text: str) -> list[str]:
     """Whitespace-split after removing punctuation (keeps 9:30 and TKT-AB12CD intact)."""
     text = unicodedata.normalize("NFC", text)
@@ -306,7 +329,8 @@ def clean_words(text: str) -> list[str]:
     for ch in text:
         cat = unicodedata.category(ch)
         out.append(" " if cat[0] in "PS" and ch not in "-:" else ch)
-    return [w.strip("-:") for w in "".join(out).split() if w.strip("-:")]
+    words = [w.strip("-:") for w in "".join(out).split() if w.strip("-:")]
+    return [p for w in words for p in _split_joined(w)]
 
 
 # ------------------------------------------------------------------ yes / no

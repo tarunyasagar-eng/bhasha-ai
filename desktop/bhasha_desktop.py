@@ -9,6 +9,7 @@ before the final pay / book step, which the user presses.
 """
 from __future__ import annotations
 
+import json
 import os
 import queue
 import sys
@@ -28,10 +29,29 @@ import audio  # noqa: E402
 import planner  # noqa: E402
 import reminders  # noqa: E402
 import vision  # noqa: E402
+import winctl  # noqa: E402
 from bridge import Bridge  # noqa: E402
 from messages import say  # noqa: E402
 
-API = os.getenv("BHASHA_API", "http://127.0.0.1:8000").rstrip("/")
+# Where the speech + understanding models run. "server": our own Oracle server (about 2 s per request); "local":
+# this computer (private and offline, but 12-14 s per request on a laptop CPU on battery).
+SERVERS = {"server": os.getenv("BHASHA_SERVER", "https://150-230-136-206.sslip.io").rstrip("/"),
+           "local": os.getenv("BHASHA_LOCAL", "http://127.0.0.1:8000").rstrip("/")}
+MODES = [("Server (fast)", "server"), ("This laptop (private)", "local")]
+SETTINGS = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "BhashaAI" / "settings.json"
+
+
+def load_settings() -> dict:
+    try:
+        return json.loads(SETTINGS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_settings(**kw):
+    s = {**load_settings(), **kw}
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS.write_text(json.dumps(s), encoding="utf-8")
 HOTKEY = os.getenv("BHASHA_HOTKEY", "ctrl+alt+b")   # Ctrl+Alt+Space is taken by the Claude app
 LANGS = [("Auto", "auto"), ("తెలుగు", "te"), ("हिन्दी", "hi"), ("ಕನ್ನಡ", "kn"), ("English", "en")]
 DONE_KEYS = {"final_step": None, "page_open": "page_open", "sign_in": "sign_in", "address": "address",
@@ -63,7 +83,10 @@ class App:
     def __init__(self, root: tk.Tk):
         self.root, self.q = root, queue.Queue()
         self.session = "desk-" + uuid.uuid4().hex[:8]
-        self.lang = "auto"
+        cfg = load_settings()
+        self.lang = cfg.get("lang", "auto")                 # remembered: Auto can confuse Telugu and Hindi
+        self.mode = cfg.get("mode", os.getenv("BHASHA_MODE", "server"))
+        self.pending_task: dict | None = None
         self.reply_lang = "en"
         self.busy = False
         self.stop_rec = threading.Event()
@@ -76,7 +99,7 @@ class App:
             self.log("The assistant is already running (port 8765 busy). Close the other window.")
         self._hotkey()
         threading.Thread(target=self._check_backend, daemon=True).start()
-        self.vision = vision.Vision() if os.getenv("BHASHA_VISION", "1") != "0" else None
+        self.vision = vision.Vision(threads=4) if os.getenv("BHASHA_VISION", "1") != "0" else None
         if self.vision:
             threading.Thread(target=lambda: self.q.put(("vision", self.vision.start())), daemon=True).start()
         root.after(100, self._pump)
@@ -106,9 +129,13 @@ class App:
         row.pack(fill="x", padx=16, pady=4)
         tk.Label(row, text="Language", font=("Segoe UI", 10), fg=MUTED, bg=BG).pack(side="left")
         self.lang_box = ttk.Combobox(row, values=[n for n, _ in LANGS], state="readonly", width=10)
-        self.lang_box.current(0)
-        self.lang_box.bind("<<ComboboxSelected>>", lambda e: setattr(self, "lang", LANGS[self.lang_box.current()][1]))
+        self.lang_box.current([c for _, c in LANGS].index(self.lang) if self.lang in [c for _, c in LANGS] else 0)
+        self.lang_box.bind("<<ComboboxSelected>>", lambda e: self._set_lang(LANGS[self.lang_box.current()][1]))
         self.lang_box.pack(side="left", padx=8)
+        self.mode_box = ttk.Combobox(row, values=[n for n, _ in MODES], state="readonly", width=18)
+        self.mode_box.current([c for _, c in MODES].index(self.mode) if self.mode in SERVERS else 0)
+        self.mode_box.bind("<<ComboboxSelected>>", lambda e: self._set_mode(MODES[self.mode_box.current()][1]))
+        self.mode_box.pack(side="right")
 
         self.mic = tk.Button(r, text="🎤  Speak", font=("Segoe UI Semibold", 14), fg="white", bg=TEAL, bd=0,
                              activebackground="#0f766e", activeforeground="white", cursor="hand2",
@@ -170,12 +197,29 @@ class App:
         except Exception as e:  # keyboard hooks can be unavailable (e.g. some remote sessions)
             self.log(f"Hotkey unavailable ({e}); use the button.")
 
+    @property
+    def api(self) -> str:
+        return SERVERS.get(self.mode, SERVERS["local"])
+
+    def _set_lang(self, lang: str):
+        self.lang = lang
+        save_settings(lang=lang)
+
+    def _set_mode(self, mode: str):
+        self.mode = mode
+        save_settings(mode=mode)
+        threading.Thread(target=self._check_backend, daemon=True).start()
+
     def _check_backend(self):
-        try:
-            h = requests.get(f"{API}/api/health", timeout=5).json()
-            self.q.put(("api", h.get("status") == "healthy"))
-        except requests.RequestException:
-            self.q.put(("api", False))
+        def ok(url):
+            try:
+                return requests.get(f"{url}/api/health", timeout=6).json().get("status") == "healthy"
+            except (requests.RequestException, ValueError):
+                return False
+        if ok(self.api):
+            return self.q.put(("api", (True, self.mode)))
+        other = "local" if self.mode == "server" else "server"
+        self.q.put(("api", (ok(SERVERS[other]) and other, self.mode)))
 
     def _pump(self):
         try:
@@ -186,10 +230,19 @@ class App:
             pass
         self.root.after(80, self._pump)
 
-    def _on_api(self, ok):
-        self.api_dot.config(fg=TEAL if ok else "#dc2626")
-        if not ok:
-            self.log(f"Backend not reachable at {API}. Start it first (see README).")
+    def _on_api(self, res):
+        ok, wanted = res
+        if ok is True:
+            self.api_dot.config(fg=TEAL)
+            self.log(f"Models: {dict((c, n) for n, c in MODES)[wanted]} ({self.api})")
+        elif ok:                                   # the other one works: switch to it
+            self.mode = ok
+            self.mode_box.current([c for _, c in MODES].index(ok))
+            self.api_dot.config(fg=TEAL)
+            self.log(f"{wanted} models not reachable; using {ok} ({self.api})")
+        else:
+            self.api_dot.config(fg="#dc2626")
+            self.log("Models not reachable: no internet for the server, and the local backend isn't running.")
 
     def _on_vision(self, ok):
         self.vision_ok = bool(ok)
@@ -249,7 +302,7 @@ class App:
             return
         self.q.put(("thinking", None))
         try:
-            r = requests.post(f"{API}/api/voice", files={"file": ("utterance.wav", wav, "audio/wav")},
+            r = requests.post(f"{self.api}/api/voice", files={"file": ("utterance.wav", wav, "audio/wav")},
                               data={"session_id": self.session, "language": self.lang}, timeout=120)
             r.raise_for_status()
             self.q.put(("turn", r.json()))
@@ -266,7 +319,7 @@ class App:
 
         def work():
             try:
-                r = requests.post(f"{API}/api/text", json={"text": text, "session_id": self.session}, timeout=60)
+                r = requests.post(f"{self.api}/api/text", json={"text": text, "session_id": self.session}, timeout=60)
                 r.raise_for_status()
                 self.q.put(("turn", r.json()))
             except requests.RequestException as e:
@@ -313,7 +366,7 @@ class App:
 
         if status in ("awaiting_confirmation", "executed") and intent not in ("UNKNOWN", None):
             # The assistant acts in the real app now; the user's final click there is the confirmation.
-            requests.post(f"{API}/api/session/reset", json={"session_id": self.session}, timeout=5)
+            requests.post(f"{self.api}/api/session/reset", json={"session_id": self.session}, timeout=5)
             self.session = "desk-" + uuid.uuid4().hex[:8]
             self.act(planner.plan(intent, slots, self.last_site))
             return
@@ -332,10 +385,24 @@ class App:
         self.last_site = task["site"] if task["site"] in ("swiggy", "uber") else self.last_site
         if task.get("note"):
             self._say(task["note"])
+        if not self.bridge.connected:
+            # Chrome closed (the extension lives in Chrome): start it and send the task once the extension connects.
+            if winctl.chrome_path() and winctl.launch_chrome():
+                self.pending_task = task
+                self.log("Starting Chrome…")
+                self.root.after(20000, self._pending_timeout)
+                return
+            webbrowser.open(task["url"])
+            return self._say("no_extension")
+        self._send(task)
+
+    def _send(self, task: dict):
         tid = self.bridge.send_task(task)
         if not tid:
             webbrowser.open(task["url"])
             return self._say("no_extension")
+        for ms in (700, 2500):                      # bring Chrome in front of other windows
+            self.root.after(ms, winctl.raise_chrome)
         self.tasks[tid] = task
         if not task.get("note"):
             self._say("opening", site=task["site"])
@@ -345,6 +412,9 @@ class App:
         if m.get("type") == "extension":
             self.ext_dot.config(fg=TEAL if m["connected"] else "#dc2626")
             self.log("Chrome extension connected" if m["connected"] else "Chrome extension disconnected")
+            if m["connected"] and self.pending_task:
+                task, self.pending_task = self.pending_task, None
+                self._send(task)
             return
         if m.get("type") == "hello":
             return
@@ -370,6 +440,12 @@ class App:
             key = DONE_KEYS.get(msg) or ("failed" if m.get("status") == "failed" else "handed_over")
             what = m.get("detail") if isinstance(m.get("detail"), str) else ""
             self._say(key, site=task.get("site", ""), what=what)
+
+    def _pending_timeout(self):
+        if self.pending_task:                       # Chrome started but the extension never connected
+            task, self.pending_task = self.pending_task, None
+            webbrowser.open(task["url"])
+            self._say("no_extension")
 
     def _offer_reminder(self, task: dict):
         at = datetime.fromisoformat(task["at"])
