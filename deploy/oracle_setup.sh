@@ -38,7 +38,9 @@ done
 sudo netfilter-persistent save >/dev/null
 
 echo "== 3/6 code"
-sudo mkdir -p "$APP/data" && sudo chown -R ubuntu "$APP" && sudo chown 1000:1000 "$APP/data"
+sudo mkdir -p "$APP/data" && sudo chown ubuntu "$APP"
+[ -d "$APP/src" ] && sudo chown -R ubuntu "$APP/src"
+sudo chown -R 1000:1000 "$APP/data"   # the app runs as uid 1000 (on Oracle images ubuntu is 1001)
 if [ -d "$APP/src/.git" ]; then git -C "$APP/src" pull -q --ff-only; else git clone -q "$REPO" "$APP/src"; fi
 touch "$APP/secrets.env" && chmod 600 "$APP/secrets.env"
 echo "   commit $(git -C "$APP/src" rev-parse --short HEAD)"
