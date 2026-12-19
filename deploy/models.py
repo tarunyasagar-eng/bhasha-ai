@@ -33,7 +33,7 @@ Models behind the BHASHA AI 2.0 voice-to-action prototype (AICUXORA 2027, PS-02:
 |---|---|---|
 | `voxnova-nlu` | Joint intent + slot model, ONNX (4-bit weight-only), trained on synthetic Kanglish/Hinglish/Tenglish | [google/muril-base-cased](https://huggingface.co/google/muril-base-cased) (Apache-2.0) |
 | `voxnova-whisper-kn-ct2` | Kannada speech recognition, LoRA fine-tuned with street-noise augmentation, CTranslate2 int8 | [vasista22/whisper-kannada-small](https://huggingface.co/vasista22/whisper-kannada-small) (Apache-2.0) on [AI4Bharat IndicVoices](https://huggingface.co/datasets/ai4bharat/IndicVoices) (CC-BY-4.0) |
-| `voxnova-whisper-te-ct2` / `-hi-ct2` | Telugu / Hindi, same recipe on [Google FLEURS](https://huggingface.co/datasets/google/fleurs) (CC-BY-4.0) | vasista22/whisper-telugu-small, whisper-hindi-small (Apache-2.0) |
+| `voxnova-whisper-hi-ct2` | Hindi, same recipe on [Google FLEURS](https://huggingface.co/datasets/google/fleurs) (CC-BY-4.0) | vasista22/whisper-hindi-small (Apache-2.0) |
 | `whisper-telugu-small-ct2` / `whisper-hindi-small-ct2` | The published language-adapted models, converted to CTranslate2 int8 (used if a fine-tune is absent) | vasista22 (Apache-2.0) |
 
 Whisper: OpenAI (MIT). Training notebooks and code: see the project repository.

@@ -29,3 +29,4 @@ Thumbs.db
 
 # kaggle automation scratch
 training/.kaggle_build/
+backend/models_rejected/

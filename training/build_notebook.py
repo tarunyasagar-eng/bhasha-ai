@@ -289,8 +289,8 @@ def norm(s):
     return " ".join("".join(" " if unicodedata.category(c)[0] in "PS" else c for c in s).split())
 
 noisy_rng = random.Random(123)
-eval_sets = {"indicvoices_clean": [(r["audio"], r["text"]) for r in eval_rows],
-             "indicvoices_noisy": [(corrupt(r["audio"].copy(), noisy_rng), r["text"]) for r in eval_rows]}
+eval_sets = {"heldout_clean": [(r["audio"], r["text"]) for r in eval_rows],
+             "heldout_noisy": [(corrupt(r["audio"].copy(), noisy_rng), r["text"]) for r in eval_rows]}
 if dev_eval:
     eval_sets["team_codemix_dev"] = [(r["audio"], r["text"]) for r in dev_eval]
 
