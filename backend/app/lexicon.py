@@ -1,0 +1,398 @@
+"""Value normalisation for tagged slot text: places, numbers, dates, times, vehicles.
+
+The model decides *which words* are the destination or the time; this module turns those words
+into clean values ("Whitefieldge" -> "Whitefield", "naale belige 9 ge" -> tomorrow 09:00).
+"""
+import difflib
+import re
+import unicodedata
+from datetime import datetime, timedelta
+
+# ------------------------------------------------------------------ places
+
+PLACES = [
+    "Majestic", "Kempegowda Bus Station", "Whitefield", "Electronic City", "Koramangala", "Indiranagar", "Jayanagar",
+    "Silk Board", "Hebbal", "Yeshwanthpur", "Marathahalli", "MG Road", "KR Puram", "Banashankari", "BTM Layout",
+    "HSR Layout", "Malleshwaram", "Rajajinagar", "Vijayanagar", "Basavanagudi", "Kengeri", "Yelahanka", "Airport",
+    "Cubbon Park", "Shivajinagar", "Bellandur", "Sarjapur", "Peenya", "Nagasandra", "JP Nagar", "Hosur Road",
+    "Bannerghatta Road", "Domlur", "Ulsoor", "Frazer Town", "Mysore Road", "Hennur", "RR Nagar", "Vidhana Soudha",
+    "Lalbagh", "Ameerpet", "Gachibowli", "Hitech City", "Secunderabad", "Kukatpally", "Miyapur", "LB Nagar",
+    "Dilsukhnagar", "Charminar", "Banjara Hills", "Jubilee Hills", "Uppal", "Mehdipatnam", "Begumpet", "Madhapur",
+    "Kondapur", "Koti", "Abids", "Nampally", "Tarnaka", "Hyderabad", "Connaught Place", "Rajiv Chowk", "Noida",
+    "Noida Sector 18", "Gurgaon", "Cyber City", "Karol Bagh", "Chandni Chowk", "Saket", "Dwarka", "Lajpat Nagar",
+    "Hauz Khas", "Kashmere Gate", "New Delhi Station", "Andheri", "Dadar", "Bandra", "Churchgate", "Thane",
+    "Borivali", "Powai", "Kurla", "Ghatkopar", "Kachiguda", "Lingampally", "Shamshabad", "Kompally", "Attapur",
+    "Hayathnagar", "Chennai Central", "Egmore", "T Nagar", "Adyar", "Guindy", "Velachery", "Tambaram", "Anna Nagar",
+    "Hinjewadi", "Kothrud", "Pune Station", "Howrah", "Salt Lake", "Park Street", "Mysore", "Tumkur",
+]
+NATIVE_PLACES = {
+    "ಮೆಜೆಸ್ಟಿಕ್": "Majestic", "ವೈಟ್‌ಫೀಲ್ಡ್": "Whitefield", "ವೈಟ್ಫೀಲ್ಡ್": "Whitefield", "ಜಯನಗರ": "Jayanagar",
+    "ಕೋರಮಂಗಲ": "Koramangala", "ಹೆಬ್ಬಾಳ": "Hebbal", "ಮಲ್ಲೇಶ್ವರಂ": "Malleshwaram", "ಬನಶಂಕರಿ": "Banashankari",
+    "ಯಲಹಂಕ": "Yelahanka", "ಇಂದಿರಾನಗರ": "Indiranagar", "ರಾಜಾಜಿನಗರ": "Rajajinagar", "ಕೆಂಗೇರಿ": "Kengeri",
+    "ಬಸವನಗುಡಿ": "Basavanagudi", "कनॉट प्लेस": "Connaught Place", "नोएडा": "Noida", "द्वारका": "Dwarka",
+    "अंधेरी": "Andheri", "दादर": "Dadar", "करोल बाग": "Karol Bagh", "चांदनी चौक": "Chandni Chowk", "साकेत": "Saket",
+    "गुड़गांव": "Gurgaon", "అమీర్‌పేట్": "Ameerpet", "అమీర్పేట్": "Ameerpet", "గచ్చిబౌలి": "Gachibowli",
+    "సికింద్రాబాద్": "Secunderabad", "కూకట్‌పల్లి": "Kukatpally", "మియాపూర్": "Miyapur", "చార్మినార్": "Charminar",
+    "ఉప్పల్": "Uppal", "కోఠి": "Koti",
+}
+_CANON = {p.lower(): p for p in PLACES}
+_CANON.update({k: v for k, v in NATIVE_PLACES.items()})
+_CANON.update({"bangalore airport": "Airport", "kia": "Airport", "mg road": "MG Road", "kr puram": "KR Puram",
+               "electronic city": "Electronic City", "e city": "Electronic City", "white field": "Whitefield",
+               "silkboard": "Silk Board", "majestic bus stand": "Majestic", "gurugram": "Gurgaon",
+               "hitec city": "Hitech City", "hi tech city": "Hitech City", "high tech city": "Hitech City",
+               "cyberabad": "Hitech City", "secunderabad station": "Secunderabad", "rgia": "Shamshabad"})
+
+def _phon(text: str) -> str:
+    """Rough phonetic key for romanised Indian place names (spelling-insensitive)."""
+    t = re.sub(r"[^a-z]", "", text.lower())
+    for a, b in (("wh", "v"), ("igh", "i"), ("ai", "i"), ("ie", "i"), ("ph", "f"), ("ck", "k"), ("q", "k"), ("x", "ks"), ("z", "j"), ("w", "v"), ("oo", "u"), ("ee", "i"),
+                 ("ou", "u"), ("y", "i"), ("th", "t"), ("dh", "d"), ("kh", "k"), ("gh", "g"), ("bh", "b"), ("sh", "s")):
+        t = t.replace(a, b)
+    t = re.sub(r"c(?!h)", "k", t)                    # cookat -> kookat, but keep "ch" (Charminar)
+    t = re.sub(r"(.)\1+", r"\1", t)                  # collapse doubles: kukatpalli -> kukatpali
+    t = re.sub(r"(?<=.)[aeiou]+$", "", t)           # drop final vowels: Koramangala ~ Koramangal
+    return t
+
+
+_PHON = {}
+_KNOWN = set(_CANON.values())
+for _k, _v in list(_CANON.items()):
+    if _k.isascii():
+        _PHON.setdefault(_phon(_k), _v)
+
+# Case markers that ASR glues onto place names: "Whitefieldge", "Majesticinda", "Ameerpetki".
+SAFE_SUFFIXES = ["nindha", "ninda", "inda", "nunchi", "nundi", "varaku", "kke", "ige"]   # rarely end real names
+RISKY_SUFFIXES = ["ge", "ki", "ku", "se", "ko", "tak"]                                     # strip only if it then matches
+NATIVE_SUFFIXES = ["ನಿಂದ", "ಇಂದ", "ಿಂದ", "ಕ್ಕೆ", "ಗೆ", "నుంచి", "నుండి", "కి", "కు", "से", "तक", "को"]
+MARKER_WORDS = {"inda", "ninda", "nindha", "ge", "ige", "kke", "se", "tak", "ko", "ki", "ku", "nunchi", "nundi",
+                "varaku", "from", "to", "ಇಂದ", "ನಿಂದ", "ಗೆ", "ಕ್ಕೆ", "से", "तक", "నుంచి", "కి"}
+
+
+def _strip_suffix(word: str) -> str:
+    lw = word.lower()
+    if lw in _CANON:
+        return word
+    for suf in NATIVE_SUFFIXES:
+        if word.endswith(suf) and len(word) > len(suf) + 1:
+            return word[: -len(suf)]
+    for suf in SAFE_SUFFIXES:
+        if lw.endswith(suf) and len(lw) > len(suf) + 2:
+            return word[: -len(suf)]
+    for suf in RISKY_SUFFIXES:
+        if lw.endswith(suf) and lw[: -len(suf)] in {k.split()[-1] for k in _CANON}:
+            return word[: -len(suf)]
+    return word
+
+
+def known_place(text: str) -> str | None:
+    """The canonical name if `text` matches a place we know (exactly, by spelling or by sound), else None."""
+    p = place(text)
+    return p if p in _KNOWN else None
+
+
+def place(text: str) -> str | None:
+    words = [w for w in text.split() if w.lower() not in MARKER_WORDS]
+    if not words:
+        return None
+    words[-1] = _strip_suffix(words[-1])
+    raw = " ".join(words).strip(" -")
+    key = raw.lower()
+    if key in _CANON:
+        return _CANON[key]
+    match = difflib.get_close_matches(key, list(_CANON), n=1, cutoff=0.84)
+    if match:
+        return _CANON[match[0]]
+    # sound-alike spellings from speech recognition: "Cookat Pali" -> Kukatpally, "Charminaar" -> Charminar
+    pk = _phon(key)
+    if pk in _PHON:
+        return _PHON[pk]
+    match = difflib.get_close_matches(pk, list(_PHON), n=1, cutoff=0.86)
+    if match and len(pk) >= 5:
+        return _PHON[match[0]]
+    return " ".join(w[:1].upper() + w[1:] if w.isascii() else w for w in raw.split())
+
+
+# ------------------------------------------------------------------ numbers
+
+NUM = {}
+for words, start in [
+    ("ondu eradu mooru naalku aidu aaru elu entu ombattu hattu hannondu hanneradu", 1),
+    ("ek do teen char paanch chhe saat aath nau das gyarah barah", 1),
+    ("okati rendu moodu naalugu aidu aaru edu enimidi tommidi padi padakondu pannendu", 1),
+    ("one two three four five six seven eight nine ten eleven twelve", 1),
+    ("ಒಂದು ಎರಡು ಮೂರು ನಾಲ್ಕು ಐದು ಆರು ಏಳು ಎಂಟು ಒಂಬತ್ತು ಹತ್ತು ಹನ್ನೊಂದು ಹನ್ನೆರಡು", 1),
+    ("एक दो तीन चार पांच छह सात आठ नौ दस ग्यारह बारह", 1),
+    ("ఒకటి రెండు మూడు నాలుగు ఐదు ఆరు ఏడు ఎనిమిది తొమ్మిది పది పదకొండు పన్నెండు", 1),
+]:
+    for i, w in enumerate(words.split()):
+        NUM[w] = start + i
+NUM.update({"char": 4, "chaar": 4, "naaku": 4, "ombathu": 9, "paach": 5, "panch": 5, "do": 2, "pachh": 5,
+            "पाँच": 5, "चार": 4})
+PEOPLE = {"obba": 1, "obbaru": 1, "okaru": 1, "ibbaru": 2, "iddaru": 2, "mugguru": 3, "naluguru": 4, "ಇಬ್ಬರು": 2,
+          "ಒಬ್ಬರು": 1, "ఇద్దరు": 2, "ముగ్గురు": 3, "నలుగురు": 4}
+
+
+def number(text: str) -> int | None:
+    for w in text.lower().split():
+        if w.isdigit():
+            return int(w)
+        m = re.match(r"(\d+)", w)
+        if m:
+            return int(m.group(1))
+        if w in PEOPLE:
+            return PEOPLE[w]
+        if w in NUM:
+            return NUM[w]
+    return None
+
+
+# ------------------------------------------------------------------ dates & times
+
+WEEKDAYS = {0: ["monday", "somavara", "somvar", "somavaram", "ಸೋಮವಾರ", "सोमवार", "సోమవారం"],
+            1: ["tuesday", "mangalavara", "mangalvar", "mangalavaram"],
+            2: ["wednesday", "budhavara", "budhvar", "budhavaram"],
+            3: ["thursday", "guruvara", "guruvar", "guruvaram"],
+            4: ["friday", "shukravara", "shukravar", "sukravaram", "ಶುಕ್ರವಾರ", "शुक्रवार"],
+            5: ["saturday", "shanivara", "shanivar", "sanivaram"],
+            6: ["sunday", "bhanuvara", "ravivar", "aadivaram", "itvaar"]}
+TODAY = {"today", "ivattu", "ivathu", "ivatthu", "aaj", "eeroju", "ee", "ಇವತ್ತು", "आज", "ఈరోజు", "now"}
+TOMORROW = {"tomorrow", "naale", "nale", "naley", "kal", "repu", "ನಾಳೆ", "कल", "రేపు"}
+DAY_AFTER = {"naadiddu", "parso", "parson", "ellundi", "ನಾಡಿದ್ದು", "परसों", "ఎల్లుండి"}
+NOW = {"now", "eega", "ega", "egle", "abhi", "turant", "ippudu", "ippude", "immediately", "ಈಗ", "अभी", "ఇప్పుడు"}
+MORNING = {"morning", "am", "a.m.", "belige", "beligge", "bellige", "subah", "subha", "udayam", "ಬೆಳಿಗ್ಗೆ", "सुबह", "ఉదయం"}
+AFTERNOON = {"afternoon", "madhyahna", "dopahar", "madhyaahnam", "ಮಧ್ಯಾಹ್ನ", "दोपहर", "మధ్యాహ్నం"}
+EVENING = {"evening", "pm", "p.m.", "sanje", "shaam", "sham", "saayantram", "sayantram", "ಸಂಜೆ", "शाम", "సాయంత్రం"}
+NIGHT = {"night", "raatri", "rathri", "raat", "ರಾತ್ರಿ", "रात", "రాత్రి"}
+
+
+def parse_date(text: str | None, now: datetime):
+    if not text:
+        return None
+    ws = set(text.lower().split())
+    if ws & DAY_AFTER or "day after" in text.lower():
+        return (now + timedelta(days=2)).date()
+    if ws & TOMORROW:
+        return (now + timedelta(days=1)).date()
+    if ws & TODAY:
+        return now.date()
+    for wd, names in WEEKDAYS.items():
+        if ws & set(names):
+            delta = (wd - now.weekday()) % 7 or 7
+            return (now + timedelta(days=delta)).date()
+    return None
+
+
+def parse_time(text: str | None):
+    """Return (hour, minute) or 'now' or None."""
+    if not text:
+        return None
+    low = text.lower()
+    ws = set(low.replace(":", " : ").split())
+    if ws & NOW:
+        return "now"
+    m = re.search(r"(\d{1,2})\s*[:.]\s*(\d{2})", low)
+    if m:
+        h, mi = int(m.group(1)), int(m.group(2))
+    else:
+        h, mi = None, 0
+        for w in low.split():
+            w2 = re.sub(r"(ge|ki|ku|kke|ಗೆ|కి|baje|am|pm)$", "", w)
+            if w2.isdigit():
+                h = int(w2); break
+            if w2 in NUM:
+                h = NUM[w2]; break
+        if h is None:
+            return None
+        if re.search(r"\b(saade|sade|saare|half)\b", low) or "vare" in low or "ವರೆ" in low:
+            mi = 30
+        if re.search(r"\b(dedh)\b", low):
+            h, mi = 1, 30
+    if ws & (AFTERNOON | EVENING) and h < 12:
+        h += 12
+    elif ws & NIGHT:
+        h = h + 12 if 6 <= h < 12 else (0 if h == 12 else h)
+    elif not ws & MORNING and 1 <= h <= 6:
+        h += 12          # "6 ge" with no period word: people mean the evening
+    if not 0 <= h <= 23 or not 0 <= mi <= 59:
+        return None
+    return h, mi
+
+
+def datetime_from(date_text, time_text, now: datetime, default_hour=None) -> str | None:
+    d, t = parse_date(date_text, now), parse_time(time_text)
+    if t == "now":
+        return now.replace(second=0, microsecond=0).isoformat(timespec="minutes")
+    if d is None and t is None:
+        return None
+    if t is None:
+        if default_hour is None:
+            return datetime(d.year, d.month, d.day, 9, 0, tzinfo=now.tzinfo).isoformat(timespec="minutes")
+        t = (default_hour, 0)
+    if d is None:
+        d = now.date()
+        if (t[0], t[1]) <= (now.hour, now.minute):
+            d = (now + timedelta(days=1)).date()   # "9 ge" said at 10:00 means tomorrow 9
+    return datetime(d.year, d.month, d.day, t[0], t[1], tzinfo=now.tzinfo).isoformat(timespec="minutes")
+
+
+# ------------------------------------------------------------------ categorical
+
+def vehicle(text: str) -> str:
+    low = text.lower()
+    if "bike" in low:
+        return "bike"
+    if any(w in low for w in ("cab", "taxi", "car", "ola", "uber")):
+        return "cab"
+    return "auto"
+
+
+def mode(text: str) -> str:
+    low = text.lower()
+    if "metro" in low or "ಮೆಟ್ರೋ" in text or "मेट्रो" in text or "మెట్రో" in text:
+        return "metro"
+    if "train" in low or "rail" in low:
+        return "train"
+    return "bus"
+
+
+def address(text: str) -> str:
+    low = text.lower()
+    if any(w in low for w in ("mane", "ghar", "intiki", "home", "ಮನೆ", "घर", "ఇంటి")):
+        return "Home"
+    if "office" in low:
+        return "Office"
+    return text
+
+
+# ------------------------------------------------------------------ language
+
+SCRIPTS = {"kn": (0x0C80, 0x0CFF), "te": (0x0C00, 0x0C7F), "hi": (0x0900, 0x097F)}
+ROMAN_MARKERS = {
+    "kn": {"maadi", "madi", "maadu", "beku", "ge", "inda", "naale", "jana", "ide", "illa", "beda", "houdu", "sari",
+           "helu", "torisu", "hogbeku", "nenapisu", "anna", "yelli", "elli", "ivattu", "belige", "sanje", "kalsi"},
+    "hi": {"karo", "kar", "hai", "se", "ke", "liye", "chahiye", "kal", "baje", "mera", "mujhe", "nahi", "haan",
+           "bhaiya", "batao", "kahan", "jaana", "aaj", "subah", "shaam", "do", "log"},
+    "te": {"cheyyi", "kavali", "ki", "nunchi", "repu", "undi", "naa", "naaku", "vaddu", "avunu", "sare", "ekkada",
+           "vellali", "andi", "gantalaki", "udayam", "chupinchu", "cheyandi", "cheyyandi", "oka", "kavali",
+           "vachindi", "ledu", "enti", "chey", "nundi"},
+}
+
+
+def detect_lang(words: list[str], hint: str | None = None) -> str:
+    """Script first (native letters are unambiguous), then the speech recogniser's language, then marker words."""
+    counts = {k: 0 for k in SCRIPTS}
+    for w in words:
+        for ch in w:
+            for lang, (lo, hi) in SCRIPTS.items():
+                if lo <= ord(ch) <= hi:
+                    counts[lang] += 1
+    if max(counts.values()) > 0:
+        return max(counts, key=counts.get)
+    if hint and hint[:2] in SCRIPTS:
+        return hint[:2]
+    if hint and hint[:2] == "en":
+        return "en"
+    low = [w.lower() for w in words]
+    scores = {lang: sum(w in markers for w in low) for lang, markers in ROMAN_MARKERS.items()}
+    best = max(scores, key=scores.get)
+    return best if scores[best] > 0 else "en"
+
+
+def clean_words(text: str) -> list[str]:
+    """Whitespace-split after removing punctuation (keeps 9:30 and TKT-AB12CD intact)."""
+    text = unicodedata.normalize("NFC", text)
+    out = []
+    for ch in text:
+        cat = unicodedata.category(ch)
+        out.append(" " if cat[0] in "PS" and ch not in "-:" else ch)
+    return [w.strip("-:") for w in "".join(out).split() if w.strip("-:")]
+
+
+# ------------------------------------------------------------------ yes / no
+# Used as a safety net at the confirm-payment step: a clear word decides, and "no" beats "yes".
+YES_WORDS = {
+    # en
+    "yes", "yeah", "yep", "yup", "ya", "ok", "okay", "okk", "sure", "confirm", "confirmed", "correct", "right",
+    "proceed", "done", "fine", "go",
+    # kn
+    "houdu", "haudu", "howdu", "hudu", "hau", "sari", "sariyagide", "aaythu", "aytu", "aagli", "ಹೌದು", "ಸರಿ", "ಆಯ್ತು",
+    # hi
+    "haan", "haa", "ha", "han", "hanji", "theek", "thik", "bilkul", "zaroor", "jarur", "chalega", "हाँ", "हां", "ठीक",
+    "बिल्कुल",
+    # te
+    "avunu", "aunu", "sare", "sarey", "alage", "cheyyandi", "అవును", "సరే", "అలాగే",
+}
+NO_WORDS = {
+    # en
+    "no", "nope", "nah", "not", "don't", "dont", "stop", "cancel", "wrong", "never", "wait",
+    # kn
+    "beda", "illa", "illla", "bedri", "ಬೇಡ", "ಇಲ್ಲ",
+    # hi
+    "nahi", "nahin", "nai", "na", "mat", "ruko", "chhodo", "chodo", "radd", "नहीं", "मत", "रुको",
+    # te
+    "vaddu", "ledu", "akkarledu", "aagu", "వద్దు", "లేదు", "ఆగు",
+}
+
+
+def yes_no(words: list[str]) -> str | None:
+    """'yes' / 'no' for a short confirmation reply, None if it isn't clearly one."""
+    ws = [w.lower().strip(".,!?'\"") for w in words]
+    if not ws or len(ws) > 5:
+        return None
+    if any(w in NO_WORDS for w in ws):
+        return "no"
+    if any(w in YES_WORDS for w in ws) or " ".join(ws) in {"go ahead", "do it", "book it", "theek hai", "kar do"}:
+        return "yes"
+    return None
+
+
+# ------------------------------------------------------------------ native script -> everyday Roman spelling
+# The speech models write Kannada/Telugu/Hindi script; people (and our training data) mostly write code-mixed
+# Indian languages in Roman letters. "చార్మినార్ నుంచి కూకట్పల్లికి ఒక క్యాబ్ బుక్ చేయండి" ->
+# "charminar nunchi kukatpalliki oka cab book cheyandi".
+_SCRIPT_OF = {"kn": "kannada", "te": "telugu", "hi": "devanagari"}
+LOANWORDS = {
+    "kyab": "cab", "kyaab": "cab", "kab": "cab", "buk": "book", "bukk": "book", "tiket": "ticket", "tikat": "ticket",
+    "tikkettu": "ticket", "tiketu": "ticket", "metro": "metro", "metro": "metro", "mettro": "metro", "oto": "auto",
+    "ato": "auto", "atto": "auto", "aato": "auto", "ordar": "order", "ardar": "order", "ordaru": "order", "kyansal": "cancel",
+    "kensal": "cancel", "kainsal": "cancel", "kyansil": "cancel", "stetas": "status", "stetus": "status", "steshan": "station",
+    "stesan": "station", "bas": "bus", "bassu": "bus", "baik": "bike", "taiksi": "taxi", "rimaind": "remind",
+    "rimaindar": "reminder", "rimaindaru": "reminder", "kofi": "coffee", "kaafi": "coffee", "kafi": "coffee",
+    "pijja": "pizza", "pija": "pizza", "biryani": "biryani", "birayani": "biryani", "dosa": "dosa", "dose": "dosa", "dosha": "dosa", "dosai": "dosa",
+    "riksha": "rickshaw", "rod": "road", "rodu": "road", "ple": "play", "plis": "please", "pliz": "please", "ok": "ok",
+    "oke": "ok", "okay": "ok", "konfarm": "confirm", "kanfarm": "confirm", "bukking": "booking", "bukkingu": "booking",
+    "airport": "airport", "erport": "airport", "eyarport": "airport", "lokeshan": "location", "dropp": "drop",
+    "pikap": "pickup", "pik": "pick", "mol": "mall", "maal": "mall", "sitti": "city", "siti": "city",
+}
+
+
+def _has_native(word: str) -> str | None:
+    for ch in word:
+        for lang, (lo, hi) in SCRIPTS.items():
+            if lo <= ord(ch) <= hi:
+                return lang
+    return None
+
+
+def romanize(word: str) -> str:
+    """One word in Kannada/Telugu/Devanagari script -> lower-case everyday Roman spelling. Others unchanged."""
+    lang = _has_native(word)
+    if not lang:
+        return word
+    from indic_transliteration import sanscript
+    w = word.replace("\u200c", "").replace("\u200d", "").replace("ऑ", "ओ").replace("ॉ", "ो").replace("ॅ", "े")
+    r = sanscript.transliterate(w, getattr(sanscript, _SCRIPT_OF[lang].upper()), sanscript.ITRANS)
+    r = unicodedata.normalize("NFKD", r)
+    r = "".join(c for c in r if not unicodedata.combining(c))
+    r = re.sub(r"M(?=[pbm])", "m", r).replace("M", "n").replace(".n", "n").replace("~N", "n").replace("~n", "n")
+    r = r.replace("R^i", "ri").replace("RRi", "ri").replace(".h", "").replace(".a", "")
+    # Hindi drops the final inherent vowel ("buka" -> "buk"); ITRANS writes that vowel as lower-case "a",
+    # while a real long final vowel is "A" (मेरा -> "merA" -> "mera").
+    if lang == "hi" and len(r) > 2 and r.endswith("a") and r[-2].lower() not in "aeiou":
+        r = r[:-1]
+    r = r.lower()
+    r = re.sub(r"[^a-z]", "", r).replace("ph", "f")
+    for a, b in (("aa", "a"), ("ii", "i"), ("uu", "u"), ("ee", "e"), ("oo", "o")):
+        r = r.replace(a, b)
+    return LOANWORDS.get(r, r)

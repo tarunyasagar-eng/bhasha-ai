@@ -1,0 +1,230 @@
+"""Our own understanding model: MuRIL joint intent + slot tagger (training/nlu), run with ONNX Runtime.
+
+No API, no GPU: one int8 forward pass on CPU per utterance. Produces the same frame shape as the
+Claude path in nlu.py, so the dialog manager doesn't care which one ran.
+"""
+import json
+import os
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+
+from app import lexicon
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+TASK_INTENTS = {"BOOK_TRANSIT_TICKET", "BOOK_RIDE", "ORDER_DELIVERY", "SET_REMINDER", "NAVIGATE",
+                "CHECK_STATUS", "CANCEL_BOOKING"}
+
+REPLIES = {
+    "kn": {"from_location": "ಎಲ್ಲಿಂದ ಹೊರಡಬೇಕು?", "to_location": "ಎಲ್ಲಿಗೆ ಹೋಗಬೇಕು?", "items": "ಏನು order ಮಾಡಬೇಕು?",
+           "reminder_text": "ಏನು ನೆನಪಿಸಬೇಕು?", "reminder_datetime": "ಯಾವಾಗ ನೆನಪಿಸಬೇಕು?",
+           "confirm": "{summary}. Confirm ಮಾಡಲಾ?", "unclear": "ಕ್ಷಮಿಸಿ, ಸರಿಯಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಇನ್ನೊಮ್ಮೆ ಹೇಳಿ.",
+           "smalltalk": "ನಮಸ್ಕಾರ! Ticket, auto ಅಥವಾ food order, ಏನು ಬೇಕು?", "ok": "ಸರಿ.", "cancelled": "ಸರಿ, ಅದನ್ನು ಮಾಡುವುದಿಲ್ಲ."},
+    "hi": {"from_location": "कहाँ से निकलना है?", "to_location": "कहाँ जाना है?", "items": "क्या order करना है?",
+           "reminder_text": "किस बात की याद दिलाऊँ?", "reminder_datetime": "कब याद दिलाऊँ?",
+           "confirm": "{summary}. Confirm करूँ?", "unclear": "माफ़ कीजिए, ठीक से सुनाई नहीं दिया। फिर से बोलिए।",
+           "smalltalk": "नमस्ते! Ticket, auto या खाना, क्या चाहिए?", "ok": "ठीक है।", "cancelled": "ठीक है, नहीं करता।"},
+    "te": {"from_location": "ఎక్కడి నుంచి బయలుదేరాలి?", "to_location": "ఎక్కడికి వెళ్ళాలి?", "items": "ఏమి order చేయాలి?",
+           "reminder_text": "ఏమి గుర్తు చేయాలి?", "reminder_datetime": "ఎప్పుడు గుర్తు చేయాలి?",
+           "confirm": "{summary}. Confirm చేయనా?", "unclear": "క్షమించండి, సరిగ్గా వినపడలేదు. మళ్ళీ చెప్పండి.",
+           "smalltalk": "నమస్కారం! Ticket, auto లేదా food order, ఏం కావాలి?", "ok": "సరే.", "cancelled": "సరే, అది చేయను."},
+    "en": {"from_location": "Where are you starting from?", "to_location": "Where do you want to go?",
+           "items": "What would you like to order?", "reminder_text": "What should I remind you about?",
+           "reminder_datetime": "When should I remind you?", "confirm": "{summary}. Shall I confirm?",
+           "unclear": "Sorry, I didn't catch that. Please say it again.",
+           "smalltalk": "Hello! Tickets, rides or food: what do you need?", "ok": "Okay.", "cancelled": "Okay, I won't do that."},
+}
+BCP47 = {"kn": "kn-IN", "hi": "hi-IN", "te": "te-IN", "en": "en-IN"}
+
+
+def model_dir() -> Path:
+    p = Path(os.getenv("NLU_MODEL", "models/voxnova-nlu"))
+    return p if p.is_absolute() else BACKEND_DIR / p
+
+
+def available() -> bool:
+    d = model_dir()
+    return (d / "model.onnx").exists() and (d / "tokenizer.json").exists() and (d / "config.json").exists()
+
+
+class _Model:
+    def __init__(self, d: Path):
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+        self.cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+        self.tok = Tokenizer.from_file(str(d / "tokenizer.json"))
+        self.tok.enable_truncation(self.cfg.get("max_len", 64))
+        self.tok.no_padding()
+        so = ort.SessionOptions()
+        so.intra_op_num_threads = int(os.getenv("NLU_THREADS", "4"))
+        self.sess = ort.InferenceSession(str(d / "model.onnx"), so, providers=["CPUExecutionProvider"])
+        self.intents, self.tags, self.T = self.cfg["intents"], self.cfg["tags"], float(self.cfg.get("temperature", 1.0))
+
+    def __call__(self, words):
+        enc = self.tok.encode(words, is_pretokenized=True)
+        ids = np.array([enc.ids], dtype=np.int64)
+        mask = np.array([enc.attention_mask], dtype=np.int64)
+        il, sl = self.sess.run(None, {"input_ids": ids, "attention_mask": mask})
+        z = il[0] / self.T
+        p_int = np.exp(z - z.max()); p_int /= p_int.sum()
+        s = sl[0]; p_slot = np.exp(s - s.max(-1, keepdims=True)); p_slot /= p_slot.sum(-1, keepdims=True)
+        word_tags, word_conf, prev = ["O"] * len(words), [1.0] * len(words), None
+        for j, w in enumerate(enc.word_ids):
+            if w is not None and w != prev:
+                k = int(p_slot[j].argmax()); word_tags[w] = self.tags[k]; word_conf[w] = float(p_slot[j, k])
+            prev = w
+        k = int(p_int.argmax())
+        return self.intents[k], float(p_int[k]), word_tags, word_conf
+
+
+_model: _Model | None = None
+
+
+def _get() -> _Model:
+    global _model
+    if _model is None:
+        _model = _Model(model_dir())
+    return _model
+
+
+def spans(words, tags):
+    out, cur = [], None
+    for w, t in zip(words + [""], tags + ["O"]):
+        if cur and not (t.startswith("I-") and t[2:] == cur[0]):
+            out.append((cur[0], " ".join(cur[1]))); cur = None
+        if t.startswith("B-") or (t.startswith("I-") and cur is None):
+            cur = (t[2:], [w])
+        elif t.startswith("I-") and cur:
+            cur[1].append(w)
+    return out
+
+
+def build_slots(sp, intent, now, native_sp=None):
+    """native_sp: the same spans in the original script, used first for place names we know natively."""
+    native = dict(enumerate(native_sp or []))
+    s = {"from_location": None, "to_location": None, "transit_mode": None, "passengers": None,
+         "travel_datetime": None, "vehicle_type": None, "items": [], "delivery_address": None,
+         "reminder_text": None, "reminder_datetime": None, "reference_id": None}
+    date_t = " ".join(v for k, v in sp if k == "DATE") or None
+    time_t = " ".join(v for k, v in sp if k == "TIME") or None
+    qty = None
+    for i, (k, v) in enumerate(sp):
+        nv = native.get(i, (k, v))[1]
+        if k == "FROM":
+            s["from_location"] = (nv != v and lexicon.known_place(nv)) or lexicon.place(v)
+        elif k == "TO":
+            s["to_location"] = (nv != v and lexicon.known_place(nv)) or lexicon.place(v)
+        elif k == "PAX":
+            s["passengers"] = lexicon.number(v)
+        elif k == "MODE":
+            s["transit_mode"] = lexicon.mode(v)
+        elif k == "VEHICLE":
+            s["vehicle_type"] = lexicon.vehicle(v)
+        elif k == "QTY":
+            qty = lexicon.number(v) or 1
+        elif k == "ITEM":
+            s["items"].append({"name": v, "quantity": qty or 1}); qty = None
+        elif k == "ADDRESS":
+            s["delivery_address"] = lexicon.address(v)
+        elif k == "REMIND":
+            s["reminder_text"] = v
+        elif k == "REF":
+            s["reference_id"] = v.upper()
+    if date_t or time_t:
+        key = "reminder_datetime" if intent == "SET_REMINDER" else "travel_datetime"
+        s[key] = lexicon.datetime_from(date_t, time_t, now)
+    return s
+
+
+CONFIRM_MIN = float(os.getenv("NLU_CONFIRM_MIN", "0.9"))
+
+
+def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | None = None) -> dict:
+    words = lexicon.clean_words(text)
+    if not words:
+        raise ValueError("empty transcript")
+    m = _get()
+    # Native-script transcripts are converted to everyday Roman spelling first: the model learned mostly from
+    # Roman-letter code-mixed text (84.5% vs 61.3% intent accuracy on native-script input in our test).
+    rom = [lexicon.romanize(w) for w in words]
+    label, p_intent, tags, tag_conf = m(rom)
+    sp = spans(rom, tags)
+    native_sp = spans(words, tags) if rom != words else None
+    slot_conf = [c for c, t in zip(tag_conf, tags) if t != "O"]
+    conf = p_intent * (float(np.mean(slot_conf)) ** 0.5 if slot_conf else 1.0)
+    lang = lexicon.detect_lang(words, lang_hint)
+    if pending and pending.get("lang") and lang == "en" and not lang_hint and not _clearly_english(words):
+        lang = pending["lang"]          # "No, Charminar to Kukatpally" mid-conversation keeps the user's language
+
+    pending_intent = pending["intent"] if pending else None
+    if label == "AFFIRM":
+        act, intent = "confirm", pending_intent or "UNKNOWN"
+    elif label == "DENY" or (label == "CANCEL_BOOKING" and pending and len(words) <= 3
+                             and not any(k == "REF" for k, _ in sp)):
+        act, intent = "deny", pending_intent or "UNKNOWN"
+    elif label == "INFORM":
+        act, intent = ("provide_info", pending_intent) if pending else ("unclear", "UNKNOWN")
+    elif label == "SMALLTALK":
+        act, intent = "smalltalk", "UNKNOWN"
+    elif label == "UNKNOWN":
+        act, intent = "unclear", "UNKNOWN"
+    else:
+        act, intent = ("provide_info" if label == pending_intent else "new_request"), label
+
+    # Safety net for money: at the confirmation step a clear yes/no word decides ("no" wins), and the
+    # model alone may only confirm when it is very sure; otherwise we ask again.
+    if pending and pending.get("stage") == "awaiting_confirmation":
+        yn = lexicon.yes_no(rom) or lexicon.yes_no(words)
+        corrected = any(k in ("FROM", "TO", "DATE", "TIME", "PAX", "MODE", "VEHICLE", "ITEM", "ADDRESS")
+                        for k, _ in sp)
+        if corrected and label not in ("CANCEL_BOOKING",):
+            # "No, Charminar to Kukatpally": a correction, not a refusal. Update the booking and confirm again.
+            act, intent = "provide_info", pending_intent
+        elif yn == "no":
+            act, intent = "deny", pending_intent
+        elif yn == "yes" and label not in ("DENY", "CANCEL_BOOKING"):
+            act, intent = "confirm", pending_intent
+        elif act == "confirm" and p_intent < CONFIRM_MIN:
+            act, intent = "unclear", pending_intent
+
+    slots = build_slots(sp, intent, now, native_sp)
+    if act == "confirm" and pending:
+        slots = pending["slots"]
+    langs = [lang] + (["en"] if lang != "en" and any(w.isascii() and w.isalpha() for w in words) else [])
+    return {
+        "dialog_act": act, "intent": intent, "slots": slots, "confidence": round(conf, 4),
+        "detected_languages": langs, "english_gloss": "",
+        "reply": None,                       # filled by build_reply() once the dialog state is known
+        "reply_language": BCP47[lang], "lang": lang, "model_intent": label,
+        "tagged": [[w, t] for w, t in zip(rom, tags)],
+        "romanized": " ".join(rom) if rom != words else None,
+        "nlu_provider": f"LOCAL {m.cfg.get('base_model', 'model')} (ONNX {m.cfg.get('onnx_format', 'int8').split(' (')[0]})",
+    }
+
+
+_EN = {"the", "please", "my", "is", "want", "book", "a", "for", "me", "i", "and", "of", "can", "you", "what", "where"}
+DONE = {"kn": "ಆಯ್ತು! ", "hi": "हो गया! ", "te": "అయిపోయింది! ", "en": ""}
+
+
+def _clearly_english(words) -> bool:
+    return sum(w.lower() in _EN for w in words) >= 2
+
+
+def done_prefix(lang: str) -> str:
+    return DONE.get(lang, "")
+
+
+def build_reply(lang: str, status: str, missing: list, preview: str | None) -> str:
+    r = REPLIES.get(lang, REPLIES["en"])
+    if status == "needs_info" and missing:
+        return r.get(missing[0], r["unclear"])
+    if status == "awaiting_confirmation":
+        return r["confirm"].format(summary=preview or "")
+    if status == "unclear":
+        return r["unclear"]
+    if status == "smalltalk":
+        return r["smalltalk"]
+    if status == "cancelled":
+        return r["cancelled"]
+    return r["ok"]
