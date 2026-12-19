@@ -10,6 +10,7 @@ import argparse
 import getpass
 import subprocess
 import sys
+from pathlib import Path
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--ip", required=True)
@@ -26,10 +27,13 @@ lines = ([f"COLLECT_CODE={code}"] if code else []) + ([f"HF_TOKEN={token}"] if t
 if not lines:
     sys.exit("Nothing to set.")
 
-remote = ("umask 077 && cat > /opt/bhasha/secrets.env && "
-          "sudo docker rm -f bhasha >/dev/null && cd /opt/bhasha/src && "
-          "PUBLIC_IP=%s bash deploy/oracle_setup.sh >/dev/null && echo saved" % a.ip)
-r = subprocess.run(["ssh", "-i", a.key, "-o", "StrictHostKeyChecking=accept-new", f"{a.user}@{a.ip}", remote],
+ssh = ["ssh", "-i", a.key, "-o", "StrictHostKeyChecking=accept-new", f"{a.user}@{a.ip}"]
+r = subprocess.run(ssh + ["umask 077 && cat > /opt/bhasha/secrets.env && echo saved"],
                    input="\n".join(lines) + "\n", text=True, capture_output=True)
-print("Saved on the server; the app restarted with them." if "saved" in r.stdout else
-      f"Failed: {r.stderr.strip()[-500:]}")
+if "saved" not in r.stdout:
+    sys.exit(f"Failed: {r.stderr.strip()[-500:]}")
+print("Saved on the server. Restarting the app with them (about a minute)...")
+setup = Path(__file__).with_name("oracle_setup.sh").read_text(encoding="utf-8")
+r = subprocess.run(ssh + [f"PUBLIC_IP={a.ip} bash -s"], input=setup, text=True, capture_output=True)
+print("Done: the app restarted with the new values." if r.returncode == 0 else
+      f"Restart failed: {r.stderr.strip()[-500:]}")

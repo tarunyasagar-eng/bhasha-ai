@@ -5,7 +5,7 @@
 #   ssh -i <key> ubuntu@<ip> 'HOST=my.domain bash -s' < deploy/oracle_setup.sh
 #
 # Idempotent: rerun it to deploy the latest code from GitHub. It installs Docker and Caddy, opens ports 80/443 in the
-# VM firewall, builds the image natively (arm64) from the public repo, runs it with automatic restarts and a persistent
+# VM firewall, builds the image on the server from the public repo, runs it with automatic restarts and a persistent
 # data folder, and serves it over HTTPS (Caddy gets a Let's Encrypt certificate for HOST).
 # Secrets (team code, HF token) live in /opt/bhasha/secrets.env, written by deploy/oracle_secrets.py, never in git.
 set -euo pipefail
@@ -43,7 +43,7 @@ if [ -d "$APP/src/.git" ]; then git -C "$APP/src" pull -q --ff-only; else git cl
 touch "$APP/secrets.env" && chmod 600 "$APP/secrets.env"
 echo "   commit $(git -C "$APP/src" rev-parse --short HEAD)"
 
-echo "== 4/6 image (native arm64 build: about 10 minutes the first time, downloads the models)"
+echo "== 4/6 image (built on the server: about 10 minutes the first time, downloads the models)"
 sudo docker build -q --build-arg MODEL_REPO="$MODEL_REPO" -t bhasha-ai:latest "$APP/src"
 
 echo "== 5/6 app container"

@@ -119,23 +119,28 @@ See [eval/README.md](eval/README.md). Short version:
    and language. A commercial recogniser (Sarvam, `--asr sarvam` with `SARVAM_API_KEY`) can be added as a reference
    point; the app itself does not use it.
 
-## Deployment (free: GitHub Actions + Azure for Students)
-One Docker container (`Dockerfile`) builds the web app and serves it together with the API on one HTTPS address,
-which phones need before they allow the microphone. Models are downloaded during the image build from the public
-Hugging Face model repo [Tarunya7777/voxnova-models](https://huggingface.co/Tarunya7777/voxnova-models).
+## Deployment (Oracle Cloud server, HTTPS)
+**Live demo:** https://150-230-136-206.sslip.io (phone recorder for the test set: `/collect`)
 
-1. **Image:** every push to `main` runs [.github/workflows/image.yml](.github/workflows/image.yml), which builds the
-   image on GitHub's free runners and publishes it to `ghcr.io/<github-owner>/bhasha-ai` (make the package public once,
-   in the package's settings). Azure's own image builder is not available on student subscriptions.
-2. **Hosting:** Azure Container Apps on an Azure for Students subscription (no card): 2 CPU cores, 4 GB, HTTPS,
-   scales to zero when unused. After `az login`:
-   ```bat
-   backend\venv\Scripts\python deploy\azure_deploy.py            :: create or update the app
-   backend\venv\Scripts\python deploy\azure_deploy.py secrets    :: team code + HF token for /collect (typed, hidden)
-   backend\venv\Scripts\python deploy\azure_deploy.py --always-on  :: no wake-up wait (judging days); --sleep to undo
-   ```
-After a quiet spell the first visit takes about a minute while the container starts and loads the models.
-(`deploy/publish.py` targets Hugging Face Spaces, which now needs a paid plan for Docker apps.)
+One Docker container (`Dockerfile`) builds the web app and serves it together with the API. Phones only allow the
+microphone on HTTPS, so [Caddy](https://caddyserver.com) sits in front and gets a free Let's Encrypt certificate for
+the `<ip>.sslip.io` name. Models are downloaded during the image build from the public Hugging Face model repo
+[Tarunya7777/voxnova-models](https://huggingface.co/Tarunya7777/voxnova-models).
+
+The server is an Oracle Cloud VM (Ubuntu 24.04, 2 OCPUs / 16 GB, India South) on the free trial credit; the same
+scripts work on an Always Free Ampere VM. A voice request takes about 2 seconds end to end there.
+```bat
+:: first setup, and every later update (pulls main from GitHub, rebuilds, restarts)
+ssh -i <key> ubuntu@<ip> "PUBLIC_IP=<ip> bash -s" < deploy\oracle_setup.sh
+:: team code + HF token for /collect (typed hidden, sent over SSH, never stored here)
+backend\venv\Scripts\python deploy\oracle_secrets.py --ip <ip> --key <key>
+```
+In Oracle's console the subnet's security list must allow TCP 80 and 443 from `0.0.0.0/0`; the script opens them in
+the VM's own firewall. The app restarts automatically after a reboot, and its data lives in `/opt/bhasha/data`.
+
+Also included: [.github/workflows/image.yml](.github/workflows/image.yml) publishes the same image to
+`ghcr.io/tarunyasagar-eng/bhasha-ai` on every push, and `deploy/azure_deploy.py` runs it on Azure Container Apps
+(for Azure for Students accounts).
 
 ## API
 | Method | Path | Purpose |
