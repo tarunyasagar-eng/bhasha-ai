@@ -222,7 +222,7 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
     m = _get()
     # Native-script transcripts are converted to everyday Roman spelling first: the model learned mostly from
     # Roman-letter code-mixed text (84.5% vs 61.3% intent accuracy on native-script input in our test).
-    rom = [lexicon.romanize(w) for w in words]
+    rom = lexicon.fix_roman([lexicon.romanize(w) for w in words])
     label, p_intent, tags, tag_conf = m(rom)
     if lexicon.new_task_cue(rom) and not (pending and pending.get("stage") == "awaiting_confirmation"):
         extra = _get_extra()
@@ -277,6 +277,8 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
             act, intent = "unclear", pending_intent
 
     slots = build_slots(sp, intent, now, native_sp)
+    if intent == "ORDER_DELIVERY" and not slots.get("items"):
+        slots["items"] = lexicon.items_from_words(rom) or lexicon.items_from_words(words)
     if intent == "DEVICE_CONTROL":
         slots["device_action"] = lexicon.device_action(words) or ("open" if slots.get("app") else None)
     if act == "confirm" and pending:

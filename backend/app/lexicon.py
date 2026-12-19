@@ -235,7 +235,20 @@ DISHES = ["dosa", "masala dosa", "set dosa", "rava idli", "idli", "vada", "birya
           "ice cream", "banana", "onion", "tomato", "ragi mudde", "khara bath", "atta", "sugar", "eggs", "milk"]
 GROCERY_WORDS = {"haalu": "milk", "halu": "milk", "paalu": "milk", "palu": "milk", "doodh": "milk", "dudh": "milk",
                  "mosaru": "curd", "perugu": "curd", "dahi": "curd", "motte": "eggs", "guddu": "eggs", "anda": "eggs",
-                 "ande": "eggs", "aata": "atta", "sakkare": "sugar", "chini": "sugar", "cheeni": "sugar"}
+                 "ande": "eggs", "aata": "atta", "sakkare": "sugar", "chini": "sugar", "cheeni": "sugar",
+                 "chay": "chai", "chaay": "chai", "chaai": "chai", "kaapi": "coffee", "kapi": "coffee"}
+
+# Roman-letter spellings of command words as people type / speech models write them. Only unambiguous ones:
+# "kab" (Hindi "when") and "bas" (Hindi "enough") are left alone.
+ROMAN_FIXES = {"kyab": "cab", "kyaab": "cab", "buk": "book", "bukk": "book", "bukku": "book", "tiket": "ticket",
+               "tikat": "ticket", "tikket": "ticket", "tikets": "tickets", "tikkets": "tickets", "ardar": "order",
+               "ordar": "order", "ardr": "order", "kyansal": "cancel", "kensal": "cancel", "kainsal": "cancel",
+               "aato": "auto", "baik": "bike", "mettro": "metro", "metroo": "metro", "rimaind": "remind",
+               "rimaindar": "reminder", "remaindar": "reminder", "stetas": "status", "stetus": "status"}
+
+
+def fix_roman(words: list[str]) -> list[str]:
+    return [ROMAN_FIXES.get(w.lower(), w) if w.isascii() else w for w in words]
 
 
 def _food_key(t: str) -> str:
@@ -276,6 +289,33 @@ def item(name: str) -> str:
         if best[0] >= 0.88 and best[0] - runner[0] >= 0.08:
             return best[1]
     return raw
+
+
+NATIVE_FOOD = {"ಹಾಲು": "milk", "ಮೊಸರು": "curd", "ಮೊಟ್ಟೆ": "eggs", "ದೋಸೆ": "dosa", "ಇಡ್ಲಿ": "idli", "ವಡೆ": "vada",
+               "పాలు": "milk", "పెరుగు": "curd", "గుడ్లు": "eggs", "దోశ": "dosa", "ఇడ్లీ": "idli", "దూధ్": "milk",
+               "दूध": "milk", "दही": "curd", "अंडे": "eggs", "समोसा": "samosa", "चाय": "chai"}
+
+
+def items_from_words(words: list[str]) -> list[dict]:
+    """Known dishes / groceries named in a food order that the model did not tag (exact matches only, longest first),
+    each with the count said just before it ("eradu packet haalu" -> 2 x milk)."""
+    low = [w.lower().strip(".,!?") for w in words]
+    out, i = [], 0
+    while i < len(low):
+        hit = None
+        for n in (3, 2, 1):
+            phrase = " ".join(low[i:i + n])
+            if len(low[i:i + n]) < n:
+                continue
+            name = GROCERY_WORDS.get(phrase) or NATIVE_FOOD.get(phrase) or (phrase if phrase in DISHES else None)
+            if name:
+                hit = (name, n); break
+        if hit:
+            qty = next((number(w) for w in reversed(low[max(0, i - 3):i]) if number(w)), None)
+            out.append({"name": hit[0], "quantity": qty or 1}); i += hit[1]
+        else:
+            i += 1
+    return out
 
 
 def number(text: str) -> int | None:
