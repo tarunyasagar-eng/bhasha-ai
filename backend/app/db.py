@@ -89,3 +89,67 @@ def list_bookings(limit=50):
     with _con() as con:
         rows = con.execute("SELECT payload FROM bookings ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
         return [_row(r) for r in rows]
+
+
+# ------------------------------------------------------------------ conversation state
+# Pending turns ("awaiting confirmation", "needs info") and each conversation's language are kept in SQLite, not in
+# memory, so a server restart (a redeploy, a sleeping free host waking up) doesn't lose a booking that is waiting for
+# "haan". Pending turns expire, so a "yes" said much later can't execute an old order.
+
+class SessionStore:
+    """A small dict-like view of one column of the `sessions` table: get / [key] = value / pop / clear."""
+
+    def __init__(self, column: str, ttl_seconds: float):
+        assert column in ("pending", "lang")
+        self.column, self.ttl = column, ttl_seconds
+
+    @staticmethod
+    def _ensure(con):
+        con.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, pending TEXT, pending_at REAL, "
+                    "lang TEXT, lang_at REAL)")
+
+    def get(self, sid, default=None):
+        import time
+        with _con() as con:
+            self._ensure(con)
+            row = con.execute(f"SELECT {self.column} AS v, {self.column}_at AS t FROM sessions WHERE id = ?",
+                              (sid,)).fetchone()
+        if not row or row["v"] is None or time.time() - (row["t"] or 0) > self.ttl:
+            return default
+        return json.loads(row["v"])
+
+    def __setitem__(self, sid, value):
+        import time
+        with _con() as con:
+            self._ensure(con)
+            con.execute(f"INSERT INTO sessions (id, {self.column}, {self.column}_at) VALUES (?, ?, ?) "
+                        f"ON CONFLICT(id) DO UPDATE SET {self.column} = excluded.{self.column}, "
+                        f"{self.column}_at = excluded.{self.column}_at",
+                        (sid, json.dumps(value, ensure_ascii=False), time.time()))
+
+    def pop(self, sid, default=None):
+        """Remove and return the value, atomically: of two requests popping at once (a tap on Confirm and a spoken
+        "haan"), only one gets the pending booking, so it can't run twice."""
+        import time
+        con = sqlite3.connect(DB_PATH, isolation_level=None, timeout=10)
+        con.row_factory = sqlite3.Row
+        try:
+            self._ensure(con)
+            con.execute("BEGIN IMMEDIATE")
+            row = con.execute(f"SELECT {self.column} AS v, {self.column}_at AS t FROM sessions WHERE id = ?",
+                              (sid,)).fetchone()
+            con.execute(f"UPDATE sessions SET {self.column} = NULL, {self.column}_at = NULL WHERE id = ?", (sid,))
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+        finally:
+            con.close()
+        if not row or row["v"] is None or time.time() - (row["t"] or 0) > self.ttl:
+            return default
+        return json.loads(row["v"])
+
+    def clear(self):
+        with _con() as con:
+            self._ensure(con)
+            con.execute(f"UPDATE sessions SET {self.column} = NULL, {self.column}_at = NULL")

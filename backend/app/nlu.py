@@ -212,6 +212,10 @@ def rule_fallback(text: str, pending: dict | None) -> dict:
     if pending and words & _NO:
         return {**base, "dialog_act": "deny", "intent": pending["intent"], "slots": pending["slots"],
                 "confidence": 0.6, "reply": "Okay, cancelled."}
+    if not pending and len(words) <= 3 and words & (_YES | _NO):
+        # a bare "haan"/"no" with nothing waiting: say so instead of "didn't catch that" (same as the local model)
+        return {**base, "dialog_act": "confirm" if words & _YES else "deny", "intent": "UNKNOWN",
+                "slots": dict(empty_slots), "confidence": 0.6, "reply": None}
     r = nlp.analyse_text(text)
     slots = dict(empty_slots)
     locs = [e["value"] for e in r["entities"] if e["type"] == "LOCATION"]

@@ -37,8 +37,9 @@ app.add_middleware(
 )
 
 # session_id -> {"intent", "slots", "stage": "needs_info" | "awaiting_confirmation"}
-SESSION_LANG: dict[str, str] = {}   # last language per conversation, for 'Auto'
-SESSIONS: dict[str, dict] = {}
+# Stored in SQLite so they survive restarts (see db.SessionStore). A pending turn expires after PENDING_TTL_MIN.
+SESSION_LANG = db.SessionStore("lang", ttl_seconds=12 * 3600)        # last language per conversation, for 'Auto'
+SESSIONS = db.SessionStore("pending", ttl_seconds=float(os.getenv("PENDING_TTL_MIN", "15")) * 60)
 
 
 @app.on_event("startup")
@@ -176,13 +177,20 @@ async def handle_turn(sid: str, text: str, asr: dict | None, provider: str) -> d
 
     if act == "confirm" and pending and pending["stage"] == "awaiting_confirmation":
         intent, slots = pending["intent"], pending["slots"]
-        result, reply = _run(sid, intent, slots)
-        status = "executed"
+        if SESSIONS.pop(sid) is None:          # already confirmed by a tap a moment ago: don't book twice
+            status, reply = "nothing_pending", None
+        else:
+            result, reply = executor.execute(intent, slots), None
+            reply = _done_reply(intent, result)
+            status = "executed"
     elif act == "deny" and pending:
         SESSIONS.pop(sid, None)
         intent, slots = pending["intent"], pending["slots"]
         status = "cancelled"
         reply = None if frame.get("lang") else "Okay, I won't do that."   # local model: reply in the user's language
+    elif act in ("confirm", "deny") and not pending:
+        # a yes/no with nothing waiting: already done, expired (PENDING_TTL_MIN), or never asked
+        status, reply = "nothing_pending", None
     elif act in ("smalltalk", "unclear") or intent == "UNKNOWN":
         status = "unclear"
     else:
@@ -273,14 +281,16 @@ class ConfirmIn(BaseModel):
 
 @app.post("/api/confirm")
 def confirm(payload: ConfirmIn):
-    pending = SESSIONS.get(payload.session_id)
+    pending = SESSIONS.pop(payload.session_id)          # claim it atomically: a tap and a spoken "haan" can't both run
     if not pending or pending["stage"] != "awaiting_confirmation":
+        if pending:
+            SESSIONS[payload.session_id] = pending          # it was waiting for details, not a yes: put it back
         raise HTTPException(409, "Nothing is waiting for confirmation.")
     if not payload.accept:
-        SESSIONS.pop(payload.session_id, None)
         return {"status": "cancelled", "intent": pending["intent"], "reply": "Okay, I won't do that.",
                 "reply_language": "en-IN", "result": None}
-    result, reply = _run(payload.session_id, pending["intent"], pending["slots"])
+    result = executor.execute(pending["intent"], pending["slots"])
+    reply = _done_reply(pending["intent"], result)
     return {"status": "executed", "intent": pending["intent"], "slots": pending["slots"], "reply": reply,
             "reply_language": "en-IN", "result": result}
 

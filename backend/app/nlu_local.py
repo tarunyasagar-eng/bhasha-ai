@@ -20,20 +20,24 @@ REPLIES = {
     "kn": {"from_location": "ಎಲ್ಲಿಂದ ಹೊರಡಬೇಕು?", "to_location": "ಎಲ್ಲಿಗೆ ಹೋಗಬೇಕು?", "items": "ಏನು order ಮಾಡಬೇಕು?",
            "reminder_text": "ಏನು ನೆನಪಿಸಬೇಕು?", "reminder_datetime": "ಯಾವಾಗ ನೆನಪಿಸಬೇಕು?",
            "confirm": "{summary}. Confirm ಮಾಡಲಾ?", "unclear": "ಕ್ಷಮಿಸಿ, ಸರಿಯಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಇನ್ನೊಮ್ಮೆ ಹೇಳಿ.",
-           "smalltalk": "ನಮಸ್ಕಾರ! Ticket, auto ಅಥವಾ food order, ಏನು ಬೇಕು?", "ok": "ಸರಿ.", "cancelled": "ಸರಿ, ಅದನ್ನು ಮಾಡುವುದಿಲ್ಲ."},
+           "smalltalk": "ನಮಸ್ಕಾರ! Ticket, auto ಅಥವಾ food order, ಏನು ಬೇಕು?", "ok": "ಸರಿ.", "cancelled": "ಸರಿ, ಅದನ್ನು ಮಾಡುವುದಿಲ್ಲ.",
+           "nothing_pending": "ಈಗ confirm ಮಾಡಲು ಏನೂ ಇಲ್ಲ. ಏನು ಮಾಡಬೇಕು?"},
     "hi": {"from_location": "कहाँ से निकलना है?", "to_location": "कहाँ जाना है?", "items": "क्या order करना है?",
            "reminder_text": "किस बात की याद दिलाऊँ?", "reminder_datetime": "कब याद दिलाऊँ?",
            "confirm": "{summary}. Confirm करूँ?", "unclear": "माफ़ कीजिए, ठीक से सुनाई नहीं दिया। फिर से बोलिए।",
-           "smalltalk": "नमस्ते! Ticket, auto या खाना, क्या चाहिए?", "ok": "ठीक है।", "cancelled": "ठीक है, नहीं करता।"},
+           "smalltalk": "नमस्ते! Ticket, auto या खाना, क्या चाहिए?", "ok": "ठीक है।", "cancelled": "ठीक है, नहीं करता।",
+           "nothing_pending": "अभी confirm करने के लिए कुछ नहीं है। क्या करना है?"},
     "te": {"from_location": "ఎక్కడి నుంచి బయలుదేరాలి?", "to_location": "ఎక్కడికి వెళ్ళాలి?", "items": "ఏమి order చేయాలి?",
            "reminder_text": "ఏమి గుర్తు చేయాలి?", "reminder_datetime": "ఎప్పుడు గుర్తు చేయాలి?",
            "confirm": "{summary}. Confirm చేయనా?", "unclear": "క్షమించండి, సరిగ్గా వినపడలేదు. మళ్ళీ చెప్పండి.",
-           "smalltalk": "నమస్కారం! Ticket, auto లేదా food order, ఏం కావాలి?", "ok": "సరే.", "cancelled": "సరే, అది చేయను."},
+           "smalltalk": "నమస్కారం! Ticket, auto లేదా food order, ఏం కావాలి?", "ok": "సరే.", "cancelled": "సరే, అది చేయను.",
+           "nothing_pending": "ఇప్పుడు confirm చేయడానికి ఏమీ లేదు. ఏం చేయాలి?"},
     "en": {"from_location": "Where are you starting from?", "to_location": "Where do you want to go?",
            "items": "What would you like to order?", "reminder_text": "What should I remind you about?",
            "reminder_datetime": "When should I remind you?", "confirm": "{summary}. Shall I confirm?",
            "unclear": "Sorry, I didn't catch that. Please say it again.",
-           "smalltalk": "Hello! Tickets, rides or food: what do you need?", "ok": "Okay.", "cancelled": "Okay, I won't do that."},
+           "smalltalk": "Hello! Tickets, rides or food: what do you need?", "ok": "Okay.", "cancelled": "Okay, I won't do that.",
+           "nothing_pending": "There's nothing waiting for a yes right now. What would you like to do?"},
 }
 BCP47 = {"kn": "kn-IN", "hi": "hi-IN", "te": "te-IN", "en": "en-IN"}
 
@@ -227,4 +231,6 @@ def build_reply(lang: str, status: str, missing: list, preview: str | None) -> s
         return r["smalltalk"]
     if status == "cancelled":
         return r["cancelled"]
+    if status == "nothing_pending":
+        return r["nothing_pending"]
     return r["ok"]

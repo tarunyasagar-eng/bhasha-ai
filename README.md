@@ -33,7 +33,7 @@ on a CPU, with no paid API.
 | Understanding | **Our model.** MuRIL (`google/muril-base-cased`) fine-tuned as a joint intent classifier and word-level slot tagger on 55k synthetic Kanglish/Hinglish/Tenglish/English utterances, with speech-recognition-style noise. On held-out sentence patterns, places and dishes: 91.9% intent accuracy, 86% of utterances with every slot right. Served as 4-bit ONNX, about 40 ms per turn |
 | Native script | Recognisers write native script; the app converts it to everyday Roman spelling before understanding (84.5% vs 61.3% intent accuracy on native-script input in our test) |
 | Confidence | Calibrated intent probability (temperature scaling) × slot confidence × speech-recogniser certainty. Calibration (ECE, reliability table) is reported by `eval/eval.py` |
-| Safety | Money actions always need a yes; a clear "no" word always cancels; an unsure "yes" asks again; "no, Charminar to Kukatpally" is treated as a correction |
+| Safety | Money actions always need a yes; a clear "no" word always cancels; an unsure "yes" asks again; "no, Charminar to Kukatpally" is treated as a correction. A booking waiting for "yes" is kept in the database (survives a restart), expires after 15 minutes, and can only be confirmed once, even if someone taps Confirm and says "haan" at the same moment |
 | Real apps | Every confirmed action offers **"continue in the real app", pre-filled**; the user taps the final Book / Pay / Save there, so nothing is paid without them seeing it. **Rides:** Uber opens on "Choose a ride" with pickup and drop set (Uber's documented universal link, using OpenStreetMap coordinates for 106 places). **Food:** Swiggy search for each dish. **Reminders:** a calendar file with an alert for the phone's own calendar, or Google Calendar. **Directions and tickets:** Google Maps navigation and metro/bus routes. Ola needs a partner token and is not used yet |
 | Reminders, directions | **Real** device actions |
 | Ticket / ride / delivery | Self-contained **demo services** that behave like real ones (IDs, fares, QR tickets, status over time, voice status checks and cancellation), shown next to the real-app buttons. Official partner APIs (ONDC, Namma Yatri, Uber, metro ticketing) are the production path |
@@ -82,8 +82,8 @@ venv\Scripts\activate
 pip install pytest
 python -m pytest -q
 ```
-118 tests: slot value normalisation (places by spelling and sound, numbers, dates and times in kn/hi/te/en),
-language detection, the yes/no safety rules and corrections, the dialog flow, the action executor, the scenario cards and phone recorder, the real-app links, confidence
+127 tests: slot value normalisation (places by spelling and sound, numbers, dates and times in kn/hi/te/en),
+language detection, the yes/no safety rules and corrections, the dialog flow, the action executor, the scenario cards and phone recorder, the real-app links, pending bookings across restarts, confidence
 scoring, audio reading and the evaluation metrics. They never call a network service or download a model.
 
 ## Training (Kaggle GPU)
