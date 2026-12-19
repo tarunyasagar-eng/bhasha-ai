@@ -22,15 +22,20 @@ const ICONS = { transit_ticket: Ticket, ride: Car, delivery_order: ShoppingBag, 
 
 function speak(text, lang, enabled) {
   if (!enabled || !text || !window.speechSynthesis) return Promise.resolve();
+  const want = lang || 'en-IN', voices = window.speechSynthesis.getVoices();
+  const voice = voices.find(v => v.lang?.replace('_', '-') === want) ||
+                voices.find(v => v.lang?.startsWith(want.split('-')[0]));
+  // No voice for this language on the phone: reading Telugu/Kannada/Hindi text with an English voice is gibberish
+  // and on some phones never finishes, so stay quiet (the reply is on screen).
+  if (voices.length && !voice && !want.startsWith('en')) return Promise.resolve();
   return new Promise(resolve => {
+    let finished = false; const end = () => { if (!finished) { finished = true; resolve(); } };
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang || 'en-IN';
-    const voice = window.speechSynthesis.getVoices().find(v => v.lang === u.lang) ||
-                  window.speechSynthesis.getVoices().find(v => v.lang?.startsWith(u.lang.split('-')[0]));
-    if (voice) u.voice = voice;
-    u.rate = 1.02; u.onend = resolve; u.onerror = resolve;
+    u.lang = want; if (voice) u.voice = voice;
+    u.rate = 1.02; u.onend = end; u.onerror = end;
     window.speechSynthesis.speak(u);
+    setTimeout(end, Math.min(12000, 1500 + text.length * 90));   // some phones never fire onend
   });
 }
 
@@ -47,8 +52,11 @@ function scheduleReminder(r) {
 
 const LANGS = [['auto', 'Auto'], ['kn', 'ಕನ್ನಡ'], ['te', 'తెలుగు'], ['hi', 'हिन्दी'], ['en', 'English']];
 
-/** Records until the speaker goes quiet (simple energy-based voice activity detection). */
-async function recordUtterance({ onLevel, signal, maxMs = 15000 }) {
+/** Records until the speaker goes quiet, or until they tap again.
+ *  End of speech = 0.9 s below a threshold that follows the background noise (slowly-tracked floor) and the
+ *  speaker's own loudness (a fraction of their peak), so street noise or the phone's auto-gain ramping up
+ *  doesn't keep the recording open until the time limit. */
+async function recordUtterance({ onLevel, signal, maxMs = 10000 }) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   const ctx = new AudioContext();
   const analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
@@ -59,18 +67,20 @@ async function recordUtterance({ onLevel, signal, maxMs = 15000 }) {
   mr.ondataavailable = e => e.data.size && chunks.push(e.data);
   const done = new Promise(res => (mr.onstop = res));
   mr.start(250);
-  const t0 = Date.now(); let floor = null, spoke = false, lastVoice = Date.now();
+  const t0 = Date.now(); let floor = null, peak = 0, spoke = false, voiced = 0, lastVoice = Date.now();
   await new Promise(resolve => {
     const tick = setInterval(() => {
       analyser.getFloatTimeDomainData(buf);
       const rms = Math.sqrt(buf.reduce((s, x) => s + x * x, 0) / buf.length);
       onLevel?.(Math.min(1, rms * 12));
       const t = Date.now() - t0;
-      if (t < 400) { floor = floor === null ? rms : Math.max(floor, rms); return; }   // learn street-noise floor
-      const thresh = Math.max(0.012, (floor || 0.01) * 2.2);
-      if (rms > thresh) { spoke = true; lastVoice = Date.now(); }
+      if (t < 300) return;                                                  // skip the tap / mic-open click
+      // background level: drops quickly to quieter moments, rises slowly (so speech doesn't raise it much)
+      floor = floor === null ? rms : rms < floor ? floor * 0.7 + rms * 0.3 : floor * 0.995 + rms * 0.005;
+      const thresh = Math.max(0.01, floor * 2.0, peak * 0.22);
+      if (rms > thresh) { voiced += 80; lastVoice = Date.now(); if (voiced > 160) spoke = true; peak = Math.max(peak, rms); }
       const silentFor = Date.now() - lastVoice;
-      if (signal.stop || t > maxMs || (spoke && silentFor > 1300) || (!spoke && t > 7000)) { clearInterval(tick); resolve(); }
+      if (signal.stop || t > maxMs || (spoke && silentFor > 900) || (!spoke && t > 6000)) { clearInterval(tick); resolve(); }
     }, 80);
   });
   mr.stop(); await done;
@@ -181,6 +191,7 @@ function Assistant({ voiceOn, setVoiceOn, onBooking }) {
     try {
       const fd = new FormData(); fd.append('file', file); fd.append('session_id', session); fd.append('language', lang);
       const r = await axios.post(`${API}/api/voice`, fd);
+      setBusy(false);
       await handle(r.data);
     } catch (e) { setError(errMsg(e)); } finally { setBusy(false); }
   }
@@ -230,7 +241,7 @@ function Assistant({ voiceOn, setVoiceOn, onBooking }) {
       <button className={`mic-btn ${listening ? 'on' : ''}`} disabled={busy} onClick={() => listening ? (stopSig.current.stop = true) : listen()}
         style={{ '--lvl': level }} title={listening ? 'Stop' : 'Speak'}>{listening ? <Square size={22} /> : <Mic size={26} />}</button>
       <div className="dock-mid">
-        <div className="dock-status">{listening ? 'Listening… stops automatically when you pause' : busy ? 'Understanding…' : 'Tap to speak'}</div>
+        <div className="dock-status">{listening ? 'Listening… tap again when you finish' : busy ? 'Understanding…' : 'Tap to speak'}</div>
         <div className="lang-row" role="radiogroup" aria-label="Spoken language">
           {LANGS.map(([code, label]) => <button key={code} role="radio" aria-checked={lang === code}
             className={`lang-chip ${lang === code ? 'on' : ''}`} onClick={() => setLang(code)}>{label}</button>)}

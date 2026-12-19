@@ -1,6 +1,7 @@
 import csv
 import json
 import os
+import time
 from datetime import datetime
 import shutil
 import uuid
@@ -248,12 +249,16 @@ async def _save_upload(file: UploadFile) -> Path:
 
 @app.post("/api/voice")
 async def voice(file: UploadFile = File(...), session_id: str = Form("default"), language: str = Form("auto")):
+    t0 = time.perf_counter()
     path = await _save_upload(file)
     try:
         try:
             asr = await transcribe_audio(path, language=language, session_lang=SESSION_LANG.get(session_id))
         except RuntimeError as exc:
             raise HTTPException(502, str(exc))
+        print(f"voice: audio {asr.get('audio_s')}s, upload {path.stat().st_size // 1024} KB, lang {language}"
+              f"->{asr.get('language_code')}, speech-to-text {asr.get('latency_ms')} ms, "
+              f"total so far {round((time.perf_counter() - t0) * 1000)} ms", flush=True)
         if not asr["text"]:
             return {"session_id": session_id, "status": "unclear", "transcript": "", "asr": asr,
                     "reply": "I couldn't hear anything clearly. Please try again.", "reply_language": "en-IN"}

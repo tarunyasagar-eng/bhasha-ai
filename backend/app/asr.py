@@ -147,15 +147,16 @@ def _whisper_transcribe(path: Path, provider: str, language: str | None = None,
     conf = (math.exp(sum(s.avg_logprob * max(s.end - s.start, 0.01) for s in segs) / dur) if segs else 0.0)
     return {"text": text, "language_code": f"{lang}-IN" if lang else info.language,
             "language_source": "chosen" if language in SUPPORTED else "detected",
-            "language_probability": lid_conf, "asr_confidence": round(min(1.0, conf), 3), "model": Path(name).name}
+            "language_probability": lid_conf, "asr_confidence": round(min(1.0, conf), 3), "model": Path(name).name,
+            "audio_s": round(len(audio) / 16000, 1)}
 
 
 async def transcribe_audio(audio_path: Path, provider: str | None = None, language: str | None = None,
                            session_lang: str | None = None) -> dict:
     provider = (provider or os.getenv("ASR_PROVIDER", "whisper")).lower()
     if provider in ("whisper", "whisper-base"):
+        started = time.perf_counter()                    # includes conversion + denoising
         clean_path, prep = preprocess(audio_path)
-        started = time.perf_counter()
         try:
             r = await asyncio.to_thread(_whisper_transcribe, clean_path, provider, language, session_lang)
         finally:
