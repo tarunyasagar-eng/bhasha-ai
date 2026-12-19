@@ -132,3 +132,9 @@ input,select{font:inherit}
 .c-skip{align-self:center}
 .c-toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#16443f;border:1px solid #2f8a7c;color:#c9fff3;padding:10px 16px;border-radius:999px;font-size:13px;z-index:10}
 .c-foot{text-align:center;font-size:11px}
+
+/* open-in-real-app buttons on result cards */
+.handoff{margin-top:12px;border-top:1px solid #26344e;padding-top:10px}
+.handoff small{display:block;color:#8ea0bd;font:500 10px 'DM Mono';letter-spacing:.8px;text-transform:uppercase;margin-bottom:8px}
+.handoff-btns{display:flex;flex-wrap:wrap;gap:8px}
+.handoff-btns a{text-decoration:none;padding:9px 12px;font-size:12px}

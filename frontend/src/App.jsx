@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import {
-  AudioLines, Mic, Square, Upload, History, Ticket, Bus, Car, ShoppingBag, Bell, MapPin, Search,
+  AudioLines, ExternalLink, Mic, Square, Upload, History, Ticket, Bus, Car, ShoppingBag, Bell, MapPin, Search,
   XCircle, Check, X, Volume2, VolumeX, Send, RotateCcw, Database, Sparkles, Activity, Headphones
 } from 'lucide-react';
 
@@ -107,7 +107,13 @@ function ResultCard({ r }) {
       <div className="amount">₹{r.total}</div></>}
     {r.kind === 'reminder' && <><div className="route">{r.text}</div><p>{fmtTime(r.remind_at)}</p></>}
     {r.kind === 'navigation' && <><div className="route">{r.from ? `${r.from} → ` : ''}{r.to}</div>
-      <a className="secondary" href={r.maps_url} target="_blank" rel="noreferrer"><MapPin size={14} /> Open in Google Maps</a></>}
+      {!r.handoff && <a className="secondary" href={r.maps_url} target="_blank" rel="noreferrer"><MapPin size={14} /> Open in Google Maps</a>}</>}
+    {r.handoff?.length > 0 && <div className="handoff">
+      <small>Continue in the real app (you confirm there)</small>
+      <div className="handoff-btns">{r.handoff.map(l => <a key={l.url} className={l.primary ? 'primary' : 'secondary'}
+        href={l.url.startsWith('/') ? API + l.url : l.url} target="_blank" rel="noopener noreferrer">
+        <ExternalLink size={14} /> {l.label}</a>)}</div>
+    </div>}
   </div>;
 }
 

@@ -297,6 +297,20 @@ def reset(payload: SessionIn):
 
 # ------------------------------------------------------- test-set recorder
 
+@app.get("/api/reminder.ics", include_in_schema=False)
+def reminder_ics(text: str, at: str):
+    """A calendar file for a reminder, so the phone's own calendar alerts at that time (opened from the result card)."""
+    from fastapi.responses import Response
+    from app import handoff
+    try:
+        when = datetime.fromisoformat(at)
+    except ValueError:
+        raise HTTPException(400, "at must be an ISO date-time")
+    body = handoff.ics(text[:200], when, uid=str(abs(hash((text, at)))))
+    return Response(body, media_type="text/calendar; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="reminder.ics"'})
+
+
 @app.post("/api/dataset")
 async def dataset(file: UploadFile = File(...), ref_transcript: str = Form(...), intent: str = Form(...),
                   slots_json: str = Form("{}"), noise: str = Form("noisy"), speaker: str = Form("anon"),

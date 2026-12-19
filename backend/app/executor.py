@@ -11,11 +11,10 @@ import hashlib
 import random
 import string
 from datetime import datetime, timedelta, timezone
-from urllib.parse import quote_plus
 
 import segno
 
-from app import db
+from app import db, handoff
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -114,11 +113,8 @@ def set_reminder(s):
 def navigate(s):
     dest = s["to_location"]
     origin = s.get("from_location")
-    url = "https://www.google.com/maps/dir/?api=1&destination=" + quote_plus(dest)
-    if origin:
-        url += "&origin=" + quote_plus(origin)
-    url += "&travelmode=" + {"metro": "transit", "bus": "transit", "train": "transit"}.get(
-        (s.get("transit_mode") or "").lower(), "driving")
+    mode = {"metro": "transit", "bus": "transit", "train": "transit"}.get((s.get("transit_mode") or "").lower(), "driving")
+    url = handoff.maps_directions(dest, origin, mode, navigate=True)
     return {"id": _id("NAV"), "kind": "navigation", "status": "opened", "created_at": _now().isoformat(),
             "to": dest, "from": origin, "maps_url": url}
 
@@ -175,6 +171,7 @@ HANDLERS = {
 def execute(intent: str, slots: dict) -> dict:
     result = HANDLERS[intent](slots)
     if result.get("id"):
+        result["handoff"] = handoff.links(intent, slots, result)   # open the real app, pre-filled
         db.save_booking(result)
     return result
 

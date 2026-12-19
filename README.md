@@ -34,8 +34,9 @@ on a CPU, with no paid API.
 | Native script | Recognisers write native script; the app converts it to everyday Roman spelling before understanding (84.5% vs 61.3% intent accuracy on native-script input in our test) |
 | Confidence | Calibrated intent probability (temperature scaling) × slot confidence × speech-recogniser certainty. Calibration (ECE, reliability table) is reported by `eval/eval.py` |
 | Safety | Money actions always need a yes; a clear "no" word always cancels; an unsure "yes" asks again; "no, Charminar to Kukatpally" is treated as a correction |
+| Real apps | Every confirmed action offers **"continue in the real app", pre-filled**; the user taps the final Book / Pay / Save there, so nothing is paid without them seeing it. **Rides:** Uber opens on "Choose a ride" with pickup and drop set (Uber's documented universal link, using OpenStreetMap coordinates for 106 places). **Food:** Swiggy search for each dish. **Reminders:** a calendar file with an alert for the phone's own calendar, or Google Calendar. **Directions and tickets:** Google Maps navigation and metro/bus routes. Ola needs a partner token and is not used yet |
 | Reminders, directions | **Real** device actions |
-| Ticket / ride / delivery | Self-contained **demo services** that behave like real ones: IDs, fares, QR tickets, status changes over time, voice status checks and cancellation. Replace the handlers in `executor.py` with real partner APIs (ONDC, Namma Yatri, metro ticketing) |
+| Ticket / ride / delivery | Self-contained **demo services** that behave like real ones (IDs, fares, QR tickets, status over time, voice status checks and cancellation), shown next to the real-app buttons. Official partner APIs (ONDC, Namma Yatri, Uber, metro ticketing) are the production path |
 
 ## Run it locally (Windows)
 Needs **Python 3.10+**, **Node.js 18+** and **ffmpeg** (recommended, for denoising).
@@ -81,8 +82,8 @@ venv\Scripts\activate
 pip install pytest
 python -m pytest -q
 ```
-109 tests: slot value normalisation (places by spelling and sound, numbers, dates and times in kn/hi/te/en),
-language detection, the yes/no safety rules and corrections, the dialog flow, the action executor, the scenario cards and phone recorder, confidence
+118 tests: slot value normalisation (places by spelling and sound, numbers, dates and times in kn/hi/te/en),
+language detection, the yes/no safety rules and corrections, the dialog flow, the action executor, the scenario cards and phone recorder, the real-app links, confidence
 scoring, audio reading and the evaluation metrics. They never call a network service or download a model.
 
 ## Training (Kaggle GPU)
@@ -144,6 +145,7 @@ minute or two.
 | GET | `/api/history` | every understood turn |
 | POST | `/api/dataset` | save a labelled test clip to `eval/data` |
 | GET | `/api/health` | which models are loaded |
+| GET | `/api/reminder.ics?text=&at=` | calendar file with an alert, for "Add to phone calendar" |
 | GET/POST | `/api/collect/status`, `/next`, `/clip` | phone test-set recorder (header `X-Collect-Code`) |
 
 Every turn returns the transcript, recogniser and language, intent, dialog act, slots, a confidence score with its
@@ -153,4 +155,5 @@ breakdown, the status (`needs_info`, `awaiting_confirmation`, `executed`, ...), 
 OpenAI Whisper (MIT) · vasista22 Whisper Kannada/Telugu/Hindi models (Apache-2.0) · AI4Bharat IndicVoices (CC-BY-4.0) ·
 Google FLEURS (CC-BY-4.0) · Google MuRIL (Apache-2.0) · faster-whisper / CTranslate2 (MIT) · ONNX Runtime (MIT) ·
 Hugging Face transformers, peft, datasets, tokenizers (Apache-2.0) · audiomentations (MIT) · indic-transliteration (MIT) ·
-FFmpeg (LGPL/GPL) · FastAPI, React, Vite, segno, lucide (MIT/BSD/ISC). Optional reference baseline: Sarvam AI speech API.
+Place coordinates © OpenStreetMap contributors (ODbL), via Nominatim · FFmpeg (LGPL/GPL) · FastAPI, React, Vite, segno, lucide (MIT/BSD/ISC). Optional reference baseline: Sarvam AI speech API.
+Uber, Swiggy, Google Maps and Google Calendar are trademarks of their owners; BHASHA AI only opens their public links and is not affiliated with them.

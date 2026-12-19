@@ -1,0 +1,638 @@
+{
+ "Abids": {
+  "lat": 17.38948,
+  "lng": 78.47718,
+  "city": "Hyderabad",
+  "address": "Abids, Ward 77 Jambagh, Greater Hyderabad Municipal Corporation Central Zone"
+ },
+ "Adyar": {
+  "lat": 13.00645,
+  "lng": 80.25778,
+  "city": "Chennai",
+  "address": "Zone 13 Adyar, Chennai, Chennai Metropolitan Area"
+ },
+ "Airport": {
+  "lat": 13.1976,
+  "lng": 77.70749,
+  "city": "Bengaluru",
+  "address": "Kempegowda International Airport, Airport City Road, Mylanahalli"
+ },
+ "Ameerpet": {
+  "lat": 17.4375,
+  "lng": 78.44825,
+  "city": "Hyderabad",
+  "address": "Ameerpet, Ward 98 Ameerpet, Greater Hyderabad Municipal Corporation Central Zone"
+ },
+ "Andheri": {
+  "lat": 19.1197,
+  "lng": 72.84642,
+  "city": "Mumbai",
+  "address": "Andheri, Masjid Galli, Gaondevi Dongri"
+ },
+ "Anna Nagar": {
+  "lat": 13.08825,
+  "lng": 80.20734,
+  "city": "Chennai",
+  "address": "Zone 8 Anna Nagar, Chennai, Chennai Metropolitan Area"
+ },
+ "Attapur": {
+  "lat": 17.36722,
+  "lng": 78.43073,
+  "city": "Hyderabad",
+  "address": "Attapur, Ward 61 Attapur, Greater Hyderabad Municipal Corporation South Zone"
+ },
+ "BTM Layout": {
+  "lat": 12.914,
+  "lng": 77.61028,
+  "city": "Bengaluru",
+  "address": "BTM Layout, Viswamanava Kuvempu Ward, Bengaluru South City Corporation"
+ },
+ "Banashankari": {
+  "lat": 12.92782,
+  "lng": 77.55662,
+  "city": "Bengaluru",
+  "address": "Banashankari, Kathriguppe, Bengaluru West City Corporation"
+ },
+ "Bandra": {
+  "lat": 19.05498,
+  "lng": 72.84022,
+  "city": "Mumbai",
+  "address": "Bandra, Gurunanak Marg (Turner Road), Lal Mati (Lal Mitti)"
+ },
+ "Banjara Hills": {
+  "lat": 17.41775,
+  "lng": 78.4399,
+  "city": "Hyderabad",
+  "address": "Banjara Hills, Ward 92 Venkateshwara Colony, Greater Hyderabad Municipal Corporation Central Zone"
+ },
+ "Bannerghatta Road": {
+  "lat": 12.88086,
+  "lng": 77.59576,
+  "city": "Bengaluru",
+  "address": "Bannerghatta Road, Arekere, Doresanipalya"
+ },
+ "Basavanagudi": {
+  "lat": 12.94173,
+  "lng": 77.5755,
+  "city": "Bengaluru",
+  "address": "Basavanagudi, Sunkenahalli, Bengaluru Central City Corporation"
+ },
+ "Begumpet": {
+  "lat": 17.44619,
+  "lng": 78.46302,
+  "city": "Hyderabad",
+  "address": "Begumpet, Ward 149 Begumpet, Greater Hyderabad Municipal Corporation North Zone"
+ },
+ "Bellandur": {
+  "lat": 12.93205,
+  "lng": 77.68429,
+  "city": "Bengaluru",
+  "address": "Bellandur, Bengaluru East City Corporation, Bengaluru"
+ },
+ "Borivali": {
+  "lat": 19.22907,
+  "lng": 72.85736,
+  "city": "Mumbai",
+  "address": "Borivali, Kasturba Cross Road No.1, Dattapada"
+ },
+ "Chandni Chowk": {
+  "lat": 28.65598,
+  "lng": 77.23219,
+  "city": "Delhi",
+  "address": "Chandni Chowk, Old Delhi, City & Sadar"
+ },
+ "Charminar": {
+  "lat": 17.3616,
+  "lng": 78.47464,
+  "city": "Hyderabad",
+  "address": "Charminar, Charminar Circle, Laad Bazaar"
+ },
+ "Chennai Central": {
+  "lat": 13.08259,
+  "lng": 80.27631,
+  "city": "Chennai",
+  "address": "Chennai Central Railway Station, Wall Tax Road, Evening Bazaar"
+ },
+ "Churchgate": {
+  "lat": 18.93548,
+  "lng": 72.82717,
+  "city": "Mumbai",
+  "address": "Churchgate, Scarsdale Street, Churchgate"
+ },
+ "Connaught Place": {
+  "lat": 28.63177,
+  "lng": 77.21938,
+  "city": "Delhi",
+  "address": "Connaught Place, New Delhi, Delhi"
+ },
+ "Cubbon Park": {
+  "lat": 12.97425,
+  "lng": 77.59219,
+  "city": "Bengaluru",
+  "address": "Cubbon Park, Sampangirama Nagar, Bengaluru Central City Corporation"
+ },
+ "Cyber City": {
+  "lat": 28.49731,
+  "lng": 77.0918,
+  "city": "Delhi",
+  "address": "Cyber City, Sector 25A, Gurgaon"
+ },
+ "Dadar": {
+  "lat": 19.01738,
+  "lng": 72.84303,
+  "city": "Mumbai",
+  "address": "Dadar, Dadasaheb Phalke Marg, Matunga East"
+ },
+ "Dilsukhnagar": {
+  "lat": 17.36844,
+  "lng": 78.52286,
+  "city": "Hyderabad",
+  "address": "Dilsukhnagar, Vijaywada Highway, Madhurapuri"
+ },
+ "Domlur": {
+  "lat": 12.96247,
+  "lng": 77.6382,
+  "city": "Bengaluru",
+  "address": "Domlur, Domluru, Bengaluru Central City Corporation"
+ },
+ "Dwarka": {
+  "lat": 28.61494,
+  "lng": 77.02276,
+  "city": "Delhi",
+  "address": "Dwarka - Kakrola (Blue Line), Road 237, Razapur Khurd"
+ },
+ "Egmore": {
+  "lat": 13.07283,
+  "lng": 80.25769,
+  "city": "Chennai",
+  "address": "Egmore, Zone 5 Royapuram, Chennai"
+ },
+ "Electronic City": {
+  "lat": 12.84876,
+  "lng": 77.64825,
+  "city": "Bengaluru",
+  "address": "Prime City Apartments, Electronic City, Bengaluru"
+ },
+ "Frazer Town": {
+  "lat": 12.99759,
+  "lng": 77.61367,
+  "city": "Bengaluru",
+  "address": "Frazer Town, Pulakeshi Nagar, Bengaluru North City Corporation"
+ },
+ "Gachibowli": {
+  "lat": 17.44362,
+  "lng": 78.35196,
+  "city": "Hyderabad",
+  "address": "Gachibowli, Ward 105 Gachibowli, Greater Hyderabad Municipal Corporation West Zone"
+ },
+ "Ghatkopar": {
+  "lat": 19.08569,
+  "lng": 72.90837,
+  "city": "Mumbai",
+  "address": "Ghatkopar, Station Road, Kapol Wadi"
+ },
+ "Guindy": {
+  "lat": 13.00867,
+  "lng": 80.21261,
+  "city": "Chennai",
+  "address": "Guindy, Anna Salai (Mount Road), Ward 160"
+ },
+ "Gurgaon": {
+  "lat": 28.46461,
+  "lng": 77.02992,
+  "city": "Delhi",
+  "address": "Gurgaon, Haryana, 122001"
+ },
+ "HSR Layout": {
+  "lat": 12.91162,
+  "lng": 77.63886,
+  "city": "Bengaluru",
+  "address": "HSR Layout, Bengaluru South City Corporation, Bengaluru"
+ },
+ "Hauz Khas": {
+  "lat": 28.54981,
+  "lng": 77.20776,
+  "city": "Delhi",
+  "address": "Hauz Khas, South, Delhi"
+ },
+ "Hayathnagar": {
+  "lat": 17.32811,
+  "lng": 78.60454,
+  "city": "Hyderabad",
+  "address": "Hayathnagar mandal, Greater Hyderabad Municipal Corporation East Zone, Hyderabad"
+ },
+ "Hebbal": {
+  "lat": 13.03822,
+  "lng": 77.5919,
+  "city": "Bengaluru",
+  "address": "Hebbal, Bengaluru North City Corporation, Bengaluru"
+ },
+ "Hennur": {
+  "lat": 13.03708,
+  "lng": 77.64136,
+  "city": "Bengaluru",
+  "address": "Hennur, HBR Layout, Bengaluru North City Corporation"
+ },
+ "Hinjewadi": {
+  "lat": 18.59275,
+  "lng": 73.73822,
+  "city": "Pune",
+  "address": "Hinjawadi, Mulshi Subdistrict, Pune"
+ },
+ "Hitech City": {
+  "lat": 17.44901,
+  "lng": 78.38314,
+  "city": "Hyderabad",
+  "address": "HITEC City, Cyber Towers - Madhapur Main Road, Vittal Rao Nagar"
+ },
+ "Hosur Road": {
+  "lat": 12.96549,
+  "lng": 77.60677,
+  "city": "Bengaluru",
+  "address": "Hosur Road, Arab Lines, Ashok Nagar"
+ },
+ "Howrah": {
+  "lat": 22.58305,
+  "lng": 88.34073,
+  "city": "Kolkata",
+  "address": "Howrah, Cab Road, Howrah Maidan"
+ },
+ "Hyderabad": {
+  "lat": 17.36059,
+  "lng": 78.47406,
+  "city": "Hyderabad",
+  "address": "Hyderabad, Bahadurpura mandal, Hyderabad"
+ },
+ "Indiranagar": {
+  "lat": 12.97329,
+  "lng": 77.64047,
+  "city": "Bengaluru",
+  "address": "Indiranagar, Jogpalya, Bengaluru Central City Corporation"
+ },
+ "JP Nagar": {
+  "lat": 12.90969,
+  "lng": 77.58661,
+  "city": "Bengaluru",
+  "address": "JP Nagar, Bengaluru South City Corporation, Bengaluru"
+ },
+ "Jayanagar": {
+  "lat": 12.92927,
+  "lng": 77.58242,
+  "city": "Bengaluru",
+  "address": "Jayanagar, Tilak Nagara, Bengaluru South City Corporation"
+ },
+ "Jubilee Hills": {
+  "lat": 17.43084,
+  "lng": 78.41029,
+  "city": "Hyderabad",
+  "address": "Jubilee Hills, Ward 95 Jubilee Hills, Greater Hyderabad Municipal Corporation Central Zone"
+ },
+ "KR Puram": {
+  "lat": 13.00752,
+  "lng": 77.69594,
+  "city": "Bengaluru",
+  "address": "KR Puram, K.R Pura, Bengaluru East City Corporation"
+ },
+ "Kachiguda": {
+  "lat": 17.39004,
+  "lng": 78.49462,
+  "city": "Hyderabad",
+  "address": "Ward 80 Kachiguda, Greater Hyderabad Municipal Corporation Central Zone, Hyderabad"
+ },
+ "Karol Bagh": {
+  "lat": 28.653,
+  "lng": 77.18902,
+  "city": "Delhi",
+  "address": "Karol Bagh, Delhi, Central Delhi"
+ },
+ "Kashmere Gate": {
+  "lat": 28.66681,
+  "lng": 77.22905,
+  "city": "Delhi",
+  "address": "Kashmiri Gate, Lothiyan Road, Kashmere Gate"
+ },
+ "Kempegowda Bus Station": {
+  "lat": 12.97818,
+  "lng": 77.57219,
+  "city": "Bengaluru",
+  "address": "Kempegowda Bus Station, Railway Station Subway, Gandhinagar"
+ },
+ "Kengeri": {
+  "lat": 12.91766,
+  "lng": 77.48376,
+  "city": "Bengaluru",
+  "address": "Kengeri, Kengeri Main Road, Kengeri"
+ },
+ "Kompally": {
+  "lat": 17.53549,
+  "lng": 78.5097,
+  "city": "Hyderabad",
+  "address": "Bolarum to Kompally Road, Brindavan Colony, Bolarum"
+ },
+ "Kondapur": {
+  "lat": 17.45879,
+  "lng": 78.37306,
+  "city": "Hyderabad",
+  "address": "Kondapur, Ward 107 Madhapur, Greater Hyderabad Municipal Corporation West Zone"
+ },
+ "Koramangala": {
+  "lat": 12.93574,
+  "lng": 77.62408,
+  "city": "Bengaluru",
+  "address": "Koramangala, Sri Lakshmi Devi Ward, Bengaluru South City Corporation"
+ },
+ "Kothrud": {
+  "lat": 18.50726,
+  "lng": 73.80567,
+  "city": "Pune",
+  "address": "Kothrud, Karve Nagar, Pune"
+ },
+ "Koti": {
+  "lat": 17.38473,
+  "lng": 78.48366,
+  "city": "Hyderabad",
+  "address": "Koti, Ward 77 Jambagh, Greater Hyderabad Municipal Corporation Central Zone"
+ },
+ "Kukatpally": {
+  "lat": 17.49308,
+  "lng": 78.40544,
+  "city": "Hyderabad",
+  "address": "Kukatpally, Ward 122 Vivekananda Nagar Colony, Greater Hyderabad Municipal Corporation West Zone"
+ },
+ "Kurla": {
+  "lat": 19.06528,
+  "lng": 72.87938,
+  "city": "Mumbai",
+  "address": "Kurla, Kurla FOB 4, Naware Baug Jagruti Nagar"
+ },
+ "LB Nagar": {
+  "lat": 17.35016,
+  "lng": 78.55109,
+  "city": "Hyderabad",
+  "address": "LB Nagar, Ward 18 Lingojiguda, Greater Hyderabad Municipal Corporation East Zone"
+ },
+ "Lajpat Nagar": {
+  "lat": 28.56609,
+  "lng": 77.24329,
+  "city": "Delhi",
+  "address": "Lajpat Nagar, Central, Delhi"
+ },
+ "Lalbagh": {
+  "lat": 12.94653,
+  "lng": 77.58002,
+  "city": "Bengaluru",
+  "address": "Lalbagh, Rashtriya Vidyalaya Road, VV Puram"
+ },
+ "Lingampally": {
+  "lat": 17.48818,
+  "lng": 78.31611,
+  "city": "Hyderabad",
+  "address": "Lingampally, Ward 106 Serilingampally, Greater Hyderabad Municipal Corporation West Zone"
+ },
+ "MG Road": {
+  "lat": 12.97553,
+  "lng": 77.60679,
+  "city": "Bengaluru",
+  "address": "Mahatma Gandhi Road, Shanthala Nagar, Ashokanagar"
+ },
+ "Madhapur": {
+  "lat": 17.44089,
+  "lng": 78.39163,
+  "city": "Hyderabad",
+  "address": "Madhapur, Ward 104 Kondapur, Greater Hyderabad Municipal Corporation West Zone"
+ },
+ "Majestic": {
+  "lat": 12.97818,
+  "lng": 77.57219,
+  "city": "Bengaluru",
+  "address": "Kempegowda Bus Station, Railway Station Subway, Gandhinagar"
+ },
+ "Malleshwaram": {
+  "lat": 13.00274,
+  "lng": 77.57033,
+  "city": "Bengaluru",
+  "address": "Malleswaram, Malleshwaram, Bengaluru West City Corporation"
+ },
+ "Marathahalli": {
+  "lat": 12.95526,
+  "lng": 77.69842,
+  "city": "Bengaluru",
+  "address": "Marathahalli, Bengaluru East City Corporation, Bengaluru"
+ },
+ "Mehdipatnam": {
+  "lat": 17.39426,
+  "lng": 78.43425,
+  "city": "Hyderabad",
+  "address": "Mehdipatnam, Ward 70 Mehdipatnam, Greater Hyderabad Municipal Corporation Central Zone"
+ },
+ "Miyapur": {
+  "lat": 17.49816,
+  "lng": 78.35676,
+  "city": "Hyderabad",
+  "address": "Miyapur, Ward 108 Miyapur, Greater Hyderabad Municipal Corporation West Zone"
+ },
+ "Mysore": {
+  "lat": 12.30415,
+  "lng": 76.65295,
+  "city": "Mysuru",
+  "address": "Mysuru, Mysuru taluk, Mysuru District"
+ },
+ "Mysore Road": {
+  "lat": 12.9467,
+  "lng": 77.53007,
+  "city": "Bengaluru",
+  "address": "Mysore Road, KHR Colony, Avalahalli"
+ },
+ "Nagasandra": {
+  "lat": 13.04795,
+  "lng": 77.50014,
+  "city": "Bengaluru",
+  "address": "Nagasandra, Tumkur Road, Manjunatha Nagar"
+ },
+ "Nampally": {
+  "lat": 17.3924,
+  "lng": 78.47015,
+  "city": "Hyderabad",
+  "address": "Nampally, NH44;NH65;NH163, Fateh Maidan"
+ },
+ "New Delhi Station": {
+  "lat": 28.64028,
+  "lng": 77.22041,
+  "city": "Delhi",
+  "address": "New Delhi Railway Station, New Delhi, Delhi"
+ },
+ "Noida": {
+  "lat": 28.57063,
+  "lng": 77.32721,
+  "city": "Delhi",
+  "address": "Noida, Dadri, Gautam Buddha Nagar"
+ },
+ "Noida Sector 18": {
+  "lat": 28.57054,
+  "lng": 77.32289,
+  "city": "Delhi",
+  "address": "Sector 18, Noida, Dadri"
+ },
+ "Park Street": {
+  "lat": 22.55516,
+  "lng": 88.35012,
+  "city": "Kolkata",
+  "address": "Park Street, Park Street Flyover, Dharmatala"
+ },
+ "Peenya": {
+  "lat": 13.03305,
+  "lng": 77.53322,
+  "city": "Bengaluru",
+  "address": "Peenya, Tumkur Road, Peenya Industrial Area"
+ },
+ "Powai": {
+  "lat": 19.11872,
+  "lng": 72.90735,
+  "city": "Mumbai",
+  "address": "Powai, S Ward, Mumbai Zone 6"
+ },
+ "Pune Station": {
+  "lat": 18.52888,
+  "lng": 73.87441,
+  "city": "Pune",
+  "address": "Pune Junction, Near Jahangir Hospital, Sassoon Marg"
+ },
+ "RR Nagar": {
+  "lat": 12.93147,
+  "lng": 77.5291,
+  "city": "Bengaluru",
+  "address": "Sobha Valley View, Aditya Layout, RR Nagar"
+ },
+ "Rajajinagar": {
+  "lat": 13.00052,
+  "lng": 77.54962,
+  "city": "Bengaluru",
+  "address": "Rajajinagar, Chord Road, Nagapura"
+ },
+ "Rajiv Chowk": {
+  "lat": 28.63177,
+  "lng": 77.21938,
+  "city": "Delhi",
+  "address": "Connaught Place, New Delhi, Delhi"
+ },
+ "Saket": {
+  "lat": 28.52117,
+  "lng": 77.20222,
+  "city": "Delhi",
+  "address": "Saket, Mehrauli Badarpur Road, Lado Sarai"
+ },
+ "Salt Lake": {
+  "lat": 22.59042,
+  "lng": 88.41692,
+  "city": "Kolkata",
+  "address": "Bidhannagar, Greater Kolkata, Rajarhat"
+ },
+ "Sarjapur": {
+  "lat": 12.92434,
+  "lng": 77.64488,
+  "city": "Bengaluru",
+  "address": "Sarjapur Road, Sector 5, HSR Layout"
+ },
+ "Secunderabad": {
+  "lat": 17.43372,
+  "lng": 78.50068,
+  "city": "Hyderabad",
+  "address": "Secunderabad, Hyderabad, Telangana"
+ },
+ "Shamshabad": {
+  "lat": 17.26114,
+  "lng": 78.39319,
+  "city": "Hyderabad",
+  "address": "Shamshabad, Shamshabad mandal, Ranga Reddy"
+ },
+ "Shivajinagar": {
+  "lat": 12.98553,
+  "lng": 77.60545,
+  "city": "Bengaluru",
+  "address": "Shivajinagar, Bengaluru Central City Corporation, Bengaluru"
+ },
+ "Silk Board": {
+  "lat": 12.91598,
+  "lng": 77.62395,
+  "city": "Bengaluru",
+  "address": "Silk Board Junction, Srinagar - Kanyakumari Highway, MCHS Colony"
+ },
+ "T Nagar": {
+  "lat": 13.03859,
+  "lng": 80.23358,
+  "city": "Chennai",
+  "address": "Thiyagaraya Nagar, Zone 10 Kodambakkam, Chennai"
+ },
+ "Tambaram": {
+  "lat": 12.92579,
+  "lng": 80.11792,
+  "city": "Chennai",
+  "address": "Tambaram, Tambaram Railway Station West Entrance, West Tambaram"
+ },
+ "Tarnaka": {
+  "lat": 17.42855,
+  "lng": 78.53794,
+  "city": "Hyderabad",
+  "address": "Tarnaka, lane number 5, Hanuman Nagar Colony"
+ },
+ "Thane": {
+  "lat": 19.18461,
+  "lng": 72.97103,
+  "city": "Mumbai",
+  "address": "Thane Railway Station, Kopri, Thane"
+ },
+ "Tumkur": {
+  "lat": 13.3339,
+  "lng": 77.10196,
+  "city": "Tumakuru",
+  "address": "Tumakuru, Bhagwan Mahaveer road, Tumakuru"
+ },
+ "Ulsoor": {
+  "lat": 12.97788,
+  "lng": 77.62467,
+  "city": "Bengaluru",
+  "address": "Halasuru, Ulsoor, Bengaluru Central City Corporation"
+ },
+ "Uppal": {
+  "lat": 17.40251,
+  "lng": 78.56126,
+  "city": "Hyderabad",
+  "address": "Uppal, Ward 7 Chilka Nagar, Greater Hyderabad Municipal Corporation East Zone"
+ },
+ "Velachery": {
+  "lat": 12.97726,
+  "lng": 80.22092,
+  "city": "Chennai",
+  "address": "Velachery, Zone 13 Adyar, Chennai"
+ },
+ "Vidhana Soudha": {
+  "lat": 12.97975,
+  "lng": 77.59062,
+  "city": "Bengaluru",
+  "address": "Vidhana Soudha, Doctor B R Ambedkar Veedhi, High Grounds"
+ },
+ "Vijayanagar": {
+  "lat": 12.97095,
+  "lng": 77.53739,
+  "city": "Bengaluru",
+  "address": "Vijayanagar, Chord Road, M C Layout"
+ },
+ "Whitefield": {
+  "lat": 12.99574,
+  "lng": 77.75795,
+  "city": "Bengaluru",
+  "address": "Whitefield (Kadugodi), SH35, Belathur"
+ },
+ "Yelahanka": {
+  "lat": 13.1007,
+  "lng": 77.59635,
+  "city": "Bengaluru",
+  "address": "Yelahanka, Yelahanka Old Town, Bengaluru North City Corporation"
+ },
+ "Yeshwanthpur": {
+  "lat": 13.01769,
+  "lng": 77.5555,
+  "city": "Bengaluru",
+  "address": "BMTC Depot 8 (Yeshwanthpura), Subedarpalya, Bengaluru West City Corporation"
+ }
+}
