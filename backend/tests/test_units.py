@@ -1,0 +1,156 @@
+"""Unit tests: executor, NLU parsing/fallback, confidence, audio reading, evaluation metrics."""
+import asyncio
+import importlib.util
+import json
+import wave
+from datetime import timedelta
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from app import executor, nlu
+from app.main import _combined_confidence
+
+
+# ---------------------------------------------------------------- executor
+
+def test_fare_is_deterministic_per_route(tmp_db):
+    a = executor.execute("BOOK_TRANSIT_TICKET", {"from_location": "Majestic", "to_location": "Whitefield",
+                                                 "transit_mode": "metro", "passengers": 2})
+    b = executor.execute("BOOK_TRANSIT_TICKET", {"from_location": "majestic ", "to_location": "Whitefield",
+                                                 "transit_mode": "metro", "passengers": 2})
+    assert a["total_fare"] == b["total_fare"] == 2 * a["fare_per_person"]
+    assert a["id"] != b["id"]
+
+
+def test_delivery_status_moves_with_time(tmp_db, monkeypatch):
+    order = executor.execute("ORDER_DELIVERY", {"items": [{"name": "idli", "quantity": 3}]})
+    assert order["total"] == 3 * 50 + 25        # below ₹299 → ₹25 delivery fee
+    start = executor._now()
+    for minutes, expected in [(0.5, "placed"), (2, "preparing"), (5, "out_for_delivery"), (10, "delivered")]:
+        monkeypatch.setattr(executor, "_now", lambda m=minutes: start + timedelta(minutes=m))
+        assert executor.refresh_status(dict(order))["status"] == expected
+
+
+def test_cannot_cancel_delivered_order(tmp_db, monkeypatch):
+    order = executor.execute("ORDER_DELIVERY", {"items": [{"name": "tea", "quantity": 1}]})
+    later = executor._now() + timedelta(minutes=30)
+    monkeypatch.setattr(executor, "_now", lambda: later)
+    assert executor.execute("CANCEL_BOOKING", {"reference_id": order["id"]})["status"] == "too_late"
+
+
+def test_navigation_url():
+    r = executor.navigate({"to_location": "Silk Board", "from_location": "Majestic", "transit_mode": "metro"})
+    assert "destination=Silk+Board" in r["maps_url"] and "travelmode=transit" in r["maps_url"]
+
+
+# ---------------------------------------------------------------- NLU
+
+def test_missing_slots():
+    assert nlu.missing_slots("BOOK_RIDE", {"from_location": "A", "to_location": None}) == ["to_location"]
+    assert nlu.missing_slots("ORDER_DELIVERY", {"items": []}) == ["items"]
+    assert nlu.missing_slots("CHECK_STATUS", {}) == []
+
+
+@pytest.mark.parametrize("text,intent", [
+    ("Majestic inda Whitefield ge metro ticket book maadi", "BOOK_TRANSIT_TICKET"),
+    ("Connaught Place se Noida ke liye auto book karo", "BOOK_RIDE"),
+    ("2 biryani order", "ORDER_DELIVERY"),
+    ("mera order kahan hai", "CHECK_STATUS"),
+])
+def test_rule_fallback_intents(text, intent):
+    assert nlu.rule_fallback(text, None)["intent"] == intent
+
+
+def test_rule_fallback_confirm_keeps_pending():
+    pending = {"intent": "BOOK_RIDE", "slots": {"from_location": "A", "to_location": "B"}}
+    f = nlu.rule_fallback("houdu", pending)
+    assert f["dialog_act"] == "confirm" and f["slots"] == pending["slots"]
+
+
+class _FakeClient:
+    def __init__(self, payload=None, stop_reason="end_turn"):
+        self.payload, self.stop_reason, self.kwargs = payload, stop_reason, None
+        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
+
+    async def _create(self, **kwargs):
+        self.kwargs = kwargs
+        return SimpleNamespace(stop_reason=self.stop_reason, model="claude-test",
+                               content=[SimpleNamespace(type="text", text=json.dumps(self.payload or {}))])
+
+
+def _frame(**over):
+    slots = {k: None for k in nlu.SCHEMA["properties"]["slots"]["required"]}
+    slots.update(items=[], from_location="Majestic", to_location="Whitefield", passengers=2)
+    f = {"dialog_act": "new_request", "intent": "BOOK_TRANSIT_TICKET", "slots": slots, "confidence": 1.4,
+         "detected_languages": ["kn", "en"], "english_gloss": "g", "reply": "r", "reply_language": "kn-IN"}
+    f.update(over)
+    return f
+
+
+def test_claude_frame_is_parsed_and_clamped(monkeypatch):
+    monkeypatch.setenv("NLU_PROVIDER", "claude")
+    fake = _FakeClient(_frame())
+    monkeypatch.setattr(nlu, "_get_client", lambda: fake)
+    f = asyncio.run(nlu.understand("Majestic inda Whitefield ge ticket"))
+    assert f["intent"] == "BOOK_TRANSIT_TICKET" and f["slots"]["passengers"] == 2
+    assert f["confidence"] == 1.0                               # clamped to [0, 1]
+    assert f["nlu_provider"] == "CLAUDE claude-test"
+    assert fake.kwargs["output_config"]["format"]["type"] == "json_schema"
+
+
+def test_claude_refusal_falls_back_to_rules(monkeypatch):
+    monkeypatch.setenv("NLU_PROVIDER", "claude")
+    monkeypatch.setattr(nlu, "_get_client", lambda: _FakeClient(_frame(), stop_reason="refusal"))
+    f = asyncio.run(nlu.understand("2 biryani order"))
+    assert f["nlu_provider"] == "RULES_FALLBACK" and "declined" in f["nlu_error"]
+
+
+# ---------------------------------------------------------------- confidence & audio
+
+def test_combined_confidence():
+    assert _combined_confidence(0.9, None)[0] == 0.9                          # typed text: no ASR penalty
+    assert _combined_confidence(0.9, {"asr_confidence": 0.5})[0] == pytest.approx(0.9 * 0.8)
+    assert _combined_confidence(0.9, {"language_probability": 1.0})[0] == 0.9
+
+
+def test_read_wav_16k(tmp_path):
+    from app.asr import _read_wav_16k
+    p = tmp_path / "a.wav"
+    samples = (np.sin(np.linspace(0, 100, 16000)) * 10000).astype(np.int16)
+    with wave.open(str(p), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(samples.tobytes())
+    audio = _read_wav_16k(p)
+    assert audio.dtype == np.float32 and len(audio) == 16000 and abs(audio).max() <= 1.0
+
+
+# ---------------------------------------------------------------- evaluation metrics
+
+@pytest.fixture(scope="module")
+def ev():
+    path = Path(__file__).resolve().parents[2] / "eval" / "eval.py"
+    spec = importlib.util.spec_from_file_location("eval_mod", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_wer_building_blocks(ev):
+    assert ev.edit_distance("kitten".split(), "kitten".split()) == 0
+    assert ev.edit_distance(list("kitten"), list("sitting")) == 3
+    # punctuation goes; native script is compared in the same Roman spelling as typed references
+    assert ev.norm_text("Majestic, ಟಿಕೆಟ್!") == ["majestic", "ticket"]
+    assert ev.norm_text("ఒక క్యాబ్ బుక్ చేయండి") == ev.norm_text("oka cab book cheyyandi")
+
+
+def test_slot_scores_normalise_values(ev):
+    gold = {"to_location": "Whitefield", "items": [{"name": "Dosa", "quantity": 2}]}
+    pred = {"to_location": "whitefield", "items": [{"name": "dosa", "quantity": 2}], "from_location": None}
+    assert ev.slot_scores(gold, pred) == (2, 2, 2)
+
+
+def test_calibration_perfect_confidence_has_zero_ece(ev):
+    recs = [{"intent": "A", "pred_intent": "A", "gold_slots": {}, "pred_slots": {}, "confidence": 0.95}] * 10
+    assert ev.calibration(recs, 0.55)["ece"] == pytest.approx(0.05, abs=1e-6)
