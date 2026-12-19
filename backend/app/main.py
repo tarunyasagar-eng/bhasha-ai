@@ -14,7 +14,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from app import asr, db, executor, nlu  # noqa: E402
+from app import asr, collect, db, executor, nlu  # noqa: E402
 from app.asr import transcribe_audio  # noqa: E402
 
 APP_NAME = os.getenv("APP_NAME", "BHASHA AI 2.0")
@@ -27,6 +27,7 @@ LOW_CONFIDENCE = float(os.getenv("LOW_CONFIDENCE", "0.55"))
 ALLOWED = {".wav", ".mp3", ".m4a", ".ogg", ".webm", ".flac", ".aac", ".opus"}
 
 app = FastAPI(title=APP_NAME, version="2.0.0")
+app.include_router(collect.router)
 app.add_middleware(
     CORSMiddleware,
     # comma-separated; add your hosted frontend URL when deploying
@@ -326,5 +327,11 @@ async def dataset(file: UploadFile = File(...), ref_transcript: str = Form(...),
 # API share one HTTPS origin: no CORS setup, and phones allow the microphone. Mounted last so /api/* wins.
 _DIST = Path(os.getenv("FRONTEND_DIST", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
 if _DIST.is_dir():
+    from fastapi.responses import FileResponse
     from fastapi.staticfiles import StaticFiles
+
+    @app.get("/collect", include_in_schema=False)
+    def collect_page():                      # the phone recording page is a view of the same web app
+        return FileResponse(_DIST / "index.html")
+
     app.mount("/", StaticFiles(directory=_DIST, html=True), name="web")

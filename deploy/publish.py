@@ -45,6 +45,7 @@ action and its details with our own intent model, asks for anything missing, con
 * Models: https://huggingface.co/{models_repo}
 
 Ticket, ride and delivery bookings are simulated demo services; reminders and map directions are real.
+`/collect` is the team's phone recorder for the evaluation test set (needs the team code).
 This free CPU Space sleeps when unused: the first visit after a while takes a minute or two to wake up.
 """
 
@@ -83,8 +84,11 @@ def main():
         import models
         models.upload(models_repo, private=False)
 
+    testset = f"{user}/voxnova-testset"
+    api.create_repo(testset, repo_type="dataset", private=True, exist_ok=True)   # phone recordings: never public
     api.create_repo(space, repo_type="space", space_sdk="docker", exist_ok=True)
     api.add_space_variable(space, "MODEL_REPO", models_repo)
+    api.add_space_variable(space, "TESTSET_REPO", testset)
     staged = stage(models_repo)
     print("uploading app to", space)
     api.upload_folder(repo_id=space, repo_type="space", folder_path=str(staged), commit_message="Deploy BHASHA AI 2.0")
@@ -92,6 +96,9 @@ def main():
     host = f"{user}-{a.space}".lower().replace("_", "-")
     print(f"\nSpace: https://huggingface.co/spaces/{space}  (build log is there; about 10 minutes)")
     print(f"App:   https://{host}.hf.space")
+    print(f"Phone recorder: https://{host}.hf.space/collect  (needs two Space secrets, set once in the Space's\n"
+          f"  Settings -> Variables and secrets: COLLECT_CODE = a team code you choose, and HF_TOKEN = a Hugging Face\n"
+          f"  token with write access to {testset}; recordings then sync to that private dataset)")
 
 
 if __name__ == "__main__":

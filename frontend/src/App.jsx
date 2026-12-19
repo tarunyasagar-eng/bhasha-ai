@@ -289,6 +289,7 @@ function Recorder() {
   return <section className="content-narrow"><div className="panel">
     <div className="panel-kicker"><Database size={16} /> 1-HOUR LOCAL TEST SET</div>
     <h2>Record labelled clips</h2>
+    <div className="notice"><Mic size={18} /><div>Easiest way: open <b>{window.location.origin}/collect</b> on each person's phone. It shows a scenario card, records, and labels the clip for you.<small>This page is for adding a single clip by hand.</small></div></div>
     <p className="muted">Recorded raw (no browser noise suppression) so the test set keeps real street noise. Aim for ~350 clips of ~10 s across several speakers and places. Recorded this session: {Math.round(secs)} s.</p>
     <div className="center-actions" style={{ margin: '18px 0' }}>{!rec ? <button className="primary big" onClick={start}><Mic size={18} /> Record clip</button>
       : <button className="danger big" onClick={() => { mr.current.stop(); setRec(false); }}><Square size={16} /> Stop</button>}</div>

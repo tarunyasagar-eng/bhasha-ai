@@ -81,8 +81,8 @@ venv\Scripts\activate
 pip install pytest
 python -m pytest -q
 ```
-96 tests: slot value normalisation (places by spelling and sound, numbers, dates and times in kn/hi/te/en),
-language detection, the yes/no safety rules and corrections, the dialog flow, the action executor, confidence
+109 tests: slot value normalisation (places by spelling and sound, numbers, dates and times in kn/hi/te/en),
+language detection, the yes/no safety rules and corrections, the dialog flow, the action executor, the scenario cards and phone recorder, confidence
 scoring, audio reading and the evaluation metrics. They never call a network service or download a model.
 
 ## Training (Kaggle GPU)
@@ -107,9 +107,13 @@ generated from `training/build_notebook.py` and `training/nlu/build_notebook.py`
 
 ## Evaluation (the required 1-hour local test set)
 See [eval/README.md](eval/README.md). Short version:
-1. Record ~350 clips (~10 s each, about 1 hour) on the **Test Set** page, across several speakers and real noisy places.
-2. `cd backend && venv\Scripts\activate && python ..\eval\eval.py --asr whisper-base,whisper --oracle`
-3. Present `eval/results/<run>/comparison.md` (stock Whisper vs our models) and each `report.md`: WER/CER, intent
+1. Each team member opens **`/collect`** on their phone (the hosted app, with the team code). It shows one of 132
+   scenario cards ("book a cab from Charminar to Kukatpally"), the speaker says it their own way, types what they said,
+   and the clip is saved with its labels to a private Hugging Face dataset. Aim for ~350 clips (about 1 hour) from 6+
+   speakers, mostly in real noise. Printable cards: `python eval/make_cards.py`.
+2. `backend\venv\Scripts\python eval\fetch_testset.py` downloads the clips into `eval/data/collected/`.
+3. `cd backend && venv\Scripts\activate && python ..\eval\eval.py --asr whisper-base,whisper --oracle`
+4. Present `eval/results/<run>/comparison.md` (stock Whisper vs our models) and each `report.md`: WER/CER, intent
    accuracy and F1, slot F1, exact-frame accuracy, confidence calibration (ECE), latency, and splits by noise level
    and language. A commercial recogniser (Sarvam, `--asr sarvam` with `SARVAM_API_KEY`) can be added as a reference
    point; the app itself does not use it.
@@ -140,6 +144,7 @@ minute or two.
 | GET | `/api/history` | every understood turn |
 | POST | `/api/dataset` | save a labelled test clip to `eval/data` |
 | GET | `/api/health` | which models are loaded |
+| GET/POST | `/api/collect/status`, `/next`, `/clip` | phone test-set recorder (header `X-Collect-Code`) |
 
 Every turn returns the transcript, recogniser and language, intent, dialog act, slots, a confidence score with its
 breakdown, the status (`needs_info`, `awaiting_confirmation`, `executed`, ...), the reply and any action result.

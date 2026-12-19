@@ -137,9 +137,11 @@ def provider() -> str:
     return p
 
 
-async def understand(text: str, pending: dict | None = None, lang_hint: str | None = None) -> dict:
-    """Return a frame dict. Never raises: falls back to rules on any model/API failure."""
-    now = datetime.now(IST)
+async def understand(text: str, pending: dict | None = None, lang_hint: str | None = None,
+                     now: datetime | None = None) -> dict:
+    """Return a frame dict. Never raises: falls back to rules on any model/API failure.
+    `now` (default: the current time) anchors "tomorrow", "9 ge" etc.; the evaluation passes the recording time."""
+    now = now or datetime.now(IST)
     started = time.perf_counter()
     prov = provider()
     if prov in ("local", "rules"):

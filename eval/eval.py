@@ -81,9 +81,13 @@ def norm_val(v):
     return v
 
 
+FREE_TEXT = {"reminder_text"}
+
+
 def slot_scores(gold: dict, pred: dict) -> tuple[int, int, int]:
     """Return (true positives, predicted non-empty, gold non-empty)."""
-    filled = lambda d: {k: norm_val(v) for k, v in (d or {}).items() if v not in (None, "", [])}
+    # reminder_text is free wording ("call amma" / "amma ge call maadu"): reminders are judged by intent + time
+    filled = lambda d: {k: norm_val(v) for k, v in (d or {}).items() if v not in (None, "", []) and k not in FREE_TEXT}
     g, p = filled(gold), filled(pred)
     tp = sum(1 for k, v in g.items() if k in p and p[k] == v)
     return tp, len(p), len(g)
@@ -106,9 +110,30 @@ AUTO_LANG = False
 
 # ------------------------------------------------------------------ run
 
+def _recorded_at(row):
+    try:
+        return datetime.fromisoformat(row["recorded_at"]) if row.get("recorded_at") else None
+    except ValueError:
+        return None
+
+
+def load_rows(manifest: Path) -> list[dict]:
+    """Clips from the Test Set page (manifest.csv) plus clips recorded on phones (collected/labels/*.json)."""
+    rows = []
+    if manifest.exists():
+        with open(manifest, encoding="utf-8") as fh:
+            rows += [{**r, "_dir": str(manifest.parent)} for r in csv.DictReader(fh)]
+    collected = manifest.parent / "collected"
+    for p in sorted((collected / "labels").glob("*.json")) if (collected / "labels").is_dir() else []:
+        rows.append({**json.loads(p.read_text(encoding="utf-8")), "_dir": str(collected)})
+    return rows
+
+
 async def run_one(row, sem, oracle, provider, data_dir):
     async with sem:
+        data_dir = Path(row.pop("_dir", data_dir))
         audio = data_dir / row["audio"]
+        when = _recorded_at(row)      # "tomorrow 9" means tomorrow from the day it was recorded
         rec = {**row, "gold_slots": json.loads(row.get("slots_json") or "{}"), "duration_s": duration_s(audio)}
         t0 = time.perf_counter()
         try:
@@ -116,7 +141,7 @@ async def run_one(row, sem, oracle, provider, data_dir):
             # label, e.g. "te-en" -> te). Pass --auto-language to measure the automatic guess instead.
             lang = None if AUTO_LANG else (row.get("language_mix") or "")[:2].lower() or None
             asr = await transcribe_audio(audio, provider, language=lang)
-            frame = await nlu.understand(asr["text"], None, asr.get("language_code"))
+            frame = await nlu.understand(asr["text"], None, asr.get("language_code"), now=when)
             rec["hyp_transcript"] = asr["text"]
             rec["asr_language_probability"] = asr.get("language_probability")
             rec["pred_intent"], rec["pred_slots"] = frame["intent"], frame["slots"]
@@ -126,7 +151,7 @@ async def run_one(row, sem, oracle, provider, data_dir):
             rec.update(hyp_transcript="", pred_intent="ERROR", pred_slots={}, confidence=0.0, error=str(exc))
         rec["latency_ms"] = round((time.perf_counter() - t0) * 1000)
         if oracle:
-            f = await nlu.understand(row["ref_transcript"])
+            f = await nlu.understand(row["ref_transcript"], None, None, now=when)
             rec["oracle_intent"], rec["oracle_slots"] = f["intent"], f["slots"]
         return rec
 
@@ -248,10 +273,10 @@ async def main():
     a = ap.parse_args()
     global AUTO_LANG
     AUTO_LANG = a.auto_language
-    with open(a.manifest, encoding="utf-8") as fh:
-        rows = list(csv.DictReader(fh))[: a.limit]
+    rows = load_rows(Path(a.manifest))[: a.limit]
     if not rows:
-        sys.exit("Manifest is empty — record clips on the app's Test Set page first.")
+        sys.exit("No clips yet: record them on the phone page (/collect) and run eval/fetch_testset.py, "
+                 "or use the app's Test Set page.")
     sem = asyncio.Semaphore(a.concurrency)
     run_dir = ROOT / "results" / datetime.now().strftime("%Y%m%d-%H%M%S")
     summary = {}
