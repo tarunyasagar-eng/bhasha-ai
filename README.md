@@ -119,20 +119,23 @@ See [eval/README.md](eval/README.md). Short version:
    and language. A commercial recogniser (Sarvam, `--asr sarvam` with `SARVAM_API_KEY`) can be added as a reference
    point; the app itself does not use it.
 
-## Deployment (Hugging Face Spaces, free)
+## Deployment (free: GitHub Actions + Azure for Students)
 One Docker container (`Dockerfile`) builds the web app and serves it together with the API on one HTTPS address,
-which phones need before they allow the microphone. Models are downloaded at build time from a Hugging Face model
-repository, because they are too large for git.
+which phones need before they allow the microphone. Models are downloaded during the image build from the public
+Hugging Face model repo [Tarunya7777/voxnova-models](https://huggingface.co/Tarunya7777/voxnova-models).
 
-```bat
-backend\venv\Scripts\hf auth login
-backend\venv\Scripts\python deploy\publish.py
-```
-`publish.py` uploads the models to `<you>/voxnova-models`, creates the Space `<you>/bhasha-ai` (Docker SDK), sets its
-`MODEL_REPO` variable and uploads the app. The build takes about 10 minutes; the app is then at
-`https://<you>-bhasha-ai.hf.space`. After code changes: `python deploy\publish.py --skip-models`.
-The free tier has 2 CPU cores and sleeps after 48 hours without visitors, so the first visit afterwards takes a
-minute or two.
+1. **Image:** every push to `main` runs [.github/workflows/image.yml](.github/workflows/image.yml), which builds the
+   image on GitHub's free runners and publishes it to `ghcr.io/<github-owner>/bhasha-ai` (make the package public once,
+   in the package's settings). Azure's own image builder is not available on student subscriptions.
+2. **Hosting:** Azure Container Apps on an Azure for Students subscription (no card): 2 CPU cores, 4 GB, HTTPS,
+   scales to zero when unused. After `az login`:
+   ```bat
+   backend\venv\Scripts\python deploy\azure_deploy.py            :: create or update the app
+   backend\venv\Scripts\python deploy\azure_deploy.py secrets    :: team code + HF token for /collect (typed, hidden)
+   backend\venv\Scripts\python deploy\azure_deploy.py --always-on  :: no wake-up wait (judging days); --sleep to undo
+   ```
+After a quiet spell the first visit takes about a minute while the container starts and loads the models.
+(`deploy/publish.py` targets Hugging Face Spaces, which now needs a paid plan for Docker apps.)
 
 ## API
 | Method | Path | Purpose |
