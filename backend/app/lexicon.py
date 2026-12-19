@@ -430,6 +430,22 @@ ROMAN_MARKERS = {
 }
 
 
+# Words that point to the newer request types (shopping, movies, messages, media, Windows controls). The second
+# understanding model is consulted only when one of these is heard; everything else stays with the main model.
+NEW_TASK_CUES = {
+    "youtube", "yutub", "yutyub", "youtub", "whatsapp", "watsap", "vatsap", "whatsap", "watsapp", "message", "mesej",
+    "messej", "msg", "sms", "text", "amazon", "amezan", "amejan", "flipkart", "flipcart", "myntra", "meesho",
+    "bookmyshow", "movie", "muvi", "movies", "cinema", "sinima", "film", "picture", "song", "songs", "music", "gaana",
+    "gana", "gaane", "haadu", "haadugalu", "paata", "paatalu", "play", "video", "volume", "voliyum", "awaaz", "aawaz",
+    "sound", "saund", "brightness", "braitnes", "wifi", "vaifai", "bluetooth", "blutooth", "notepad", "calculator",
+    "calc", "settings", "mute", "myut", "chrome", "paint", "explorer", "camera", "kyamera", "spotify",
+}
+
+
+def new_task_cue(words: list[str]) -> bool:
+    return any(w.lower().strip(".,!?") in NEW_TASK_CUES for w in words)
+
+
 DEVICE_WORDS = [  # (action, words) checked in this order; romanised hi/te/kn and English
     ("mute", {"mute", "myut"}),
     ("off", {"off", "band", "bandh", "aaphu", "aapu", "aaf", "disable"}),

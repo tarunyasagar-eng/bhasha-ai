@@ -91,6 +91,27 @@ class _Model:
 _model: _Model | None = None
 
 
+APP_NAMES = {"swiggy", "zomato", "blinkit", "zepto", "instamart", "bigbasket", "uber", "ola", "rapido", "namma yatri",
+             "amazon", "flipkart", "myntra", "meesho", "redbus", "irctc", "bookmyshow", "youtube", "whatsapp"}
+NEW_TYPES = {"SHOP_ONLINE", "BOOK_MOVIE", "SEND_MESSAGE", "PLAY_MEDIA", "DEVICE_CONTROL"}
+_extra: _Model | None = None
+_extra_tried = False
+
+
+def _get_extra() -> _Model | None:
+    """The second model (17 request types). On our recorded clips it was worse than the main model at the original
+    tasks, so it only decides when a word points to a newer type (see lexicon.NEW_TASK_CUES)."""
+    global _extra, _extra_tried
+    if not _extra_tried:
+        _extra_tried = True
+        d = Path(os.getenv("NLU_MODEL_NEWTYPES", "models/voxnova-nlu-newtypes"))
+        d = d if d.is_absolute() else BACKEND_DIR / d
+        if os.getenv("NLU_NEWTYPES", "true").lower() == "true" and all((d / f).exists() for f in
+                                                                       ("model.onnx", "tokenizer.json", "config.json")):
+            _extra = _Model(d)
+    return _extra
+
+
 def _get() -> _Model:
     global _model
     if _model is None:
@@ -159,6 +180,11 @@ def build_slots(sp, intent, now, native_sp=None):
     if date_t or time_t:
         key = "reminder_datetime" if intent == "SET_REMINDER" else "travel_datetime"
         s[key] = lexicon.datetime_from(date_t, time_t, now)
+    # The main model has no app tag: "swiggy lo biryani" tags Swiggy as an item. App names choose the app instead.
+    apps = [i for i in s["items"] if i["name"].lower() in APP_NAMES]
+    if apps:
+        s["app"] = s.get("app") or apps[0]["name"].lower()
+        s["items"] = [i for i in s["items"] if i not in apps]
     if qty and not s.get("passengers") and intent in ("BOOK_TRANSIT_TICKET", "BOOK_RIDE", "BOOK_MOVIE"):
         s["passengers"] = qty          # "eradu bus tickets": a count with no item is the number of tickets
     return s
@@ -198,6 +224,13 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
     # Roman-letter code-mixed text (84.5% vs 61.3% intent accuracy on native-script input in our test).
     rom = [lexicon.romanize(w) for w in words]
     label, p_intent, tags, tag_conf = m(rom)
+    if lexicon.new_task_cue(rom) and not (pending and pending.get("stage") == "awaiting_confirmation"):
+        extra = _get_extra()
+        if extra is not None:
+            e = extra(rom)
+            if e[0] in NEW_TYPES:
+                label, p_intent, tags, tag_conf = e
+                m = extra
     sp = spans(rom, tags)
     native_sp = spans(words, tags) if rom != words else None
     slot_conf = [c for c, t in zip(tag_conf, tags) if t != "O"]

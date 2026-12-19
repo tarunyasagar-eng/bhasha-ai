@@ -244,3 +244,21 @@ def test_ticket_counts():
                     ("koti nunchi shamshabad ki mudu metro ticketlu book cheyi", 3)]:
         assert nlu_local.understand(text, None, now, None)["slots"]["passengers"] == n
     assert nlu_local.understand("eradu dosa order maadi", None, now, None)["slots"]["items"][0]["quantity"] == 2
+
+
+def test_app_names_choose_the_app_not_an_item():
+    now = datetime.datetime(2026, 12, 20, 10, 0)
+    s = nlu_local.understand("swiggy lo biryani order cheyi", None, now, None)["slots"]
+    assert s["app"] == "swiggy" and [i["name"] for i in s["items"]] == ["biryani"]
+
+
+@pytest.mark.skipif(nlu_local._get_extra() is None, reason="second model not downloaded")
+@pytest.mark.parametrize("text,intent", [("youtube lo arijit singh songs play cheyi", "PLAY_MEDIA"),
+                                         ("amma ki whatsapp lo nenu late avthanu ani message pampu", "SEND_MESSAGE"),
+                                         ("volume kammi maadi", "DEVICE_CONTROL"),
+                                         ("pushpa movie tickets book maadi", "BOOK_MOVIE"),
+                                         ("flipkart se headphones mangwa do", "SHOP_ONLINE"),
+                                         ("charminar se kukatpally cab book karo", "BOOK_RIDE"),       # stays with the main model
+                                         ("nanna ticket booking status enu", "CHECK_STATUS")])
+def test_new_request_types_only_with_a_clear_word(text, intent):
+    assert nlu_local.understand(text, None, datetime.datetime(2026, 12, 20, 10, 0), None)["intent"] == intent

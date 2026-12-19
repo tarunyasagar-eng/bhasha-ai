@@ -15,6 +15,7 @@ Noise is mixed in at a fixed signal-to-noise ratio:
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import random
 import sys
@@ -47,6 +48,10 @@ VOCAB = {
 }
 SETTINGS = {
     "current (beam 1)": dict(beam_size=1),
+    # What the live server really does: the ffmpeg filter chain in app/asr.py, then beam 1.
+    "server: ffmpeg filter": dict(beam_size=1, ffmpeg="highpass=f=120,lowpass=f=7000,afftdn=nf=-25:tn=1,dynaudnorm=f=150:g=15"),
+    "band-pass + loudness only": dict(beam_size=1, ffmpeg="highpass=f=120,lowpass=f=7000,dynaudnorm=f=150:g=15"),
+    "gentler denoise": dict(beam_size=1, ffmpeg="highpass=f=100,lowpass=f=7500,afftdn=nf=-30:nr=8:tn=1,dynaudnorm=f=150:g=15"),
     "beam 5": dict(beam_size=5),
     "beam 5 + vocab prompt": dict(beam_size=5, prompt=True),
     "beam 5 + hotwords": dict(beam_size=5, hotwords=True),
@@ -150,10 +155,23 @@ def slots_ok(want: dict, got: dict) -> tuple[int, int]:
     return hit, total
 
 
+def ffmpeg_filter(audio: np.ndarray, filters: str) -> np.ndarray:
+    """Run float32 16 kHz audio through an ffmpeg filter chain via pipes (same filters as the server)."""
+    import shutil, subprocess
+    exe = os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")
+    pcm = (np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes()
+    out = subprocess.run([exe, "-hide_banner", "-loglevel", "error", "-f", "s16le", "-ar", "16000", "-ac", "1", "-i", "pipe:0",
+                          "-af", filters, "-f", "s16le", "-ar", "16000", "-ac", "1", "pipe:1"],
+                         input=pcm, capture_output=True, check=True, timeout=60).stdout
+    return np.frombuffer(out, np.int16).astype(np.float32) / 32768
+
+
 def run(model_name: str, audio: np.ndarray, lang: str, s: dict) -> str:
     model = asr._load_whisper(s.get("model", model_name))
     if s.get("denoise"):
         audio = friend_reduce_noise(audio)
+    if s.get("ffmpeg"):
+        audio = ffmpeg_filter(audio, s["ffmpeg"])
     kw = dict(language=None if s.get("auto") else lang, task="transcribe", beam_size=s.get("beam_size", 1),
               vad_filter=s.get("vad", True), condition_on_previous_text=False, temperature=0.0, without_timestamps=True)
     if s.get("prompt_text"):
@@ -167,6 +185,22 @@ def run(model_name: str, audio: np.ndarray, lang: str, s: dict) -> str:
         kw["hotwords"] = VOCAB.get(lang)
     segs, _ = model.transcribe(audio, **kw)
     return " ".join(x.text.strip() for x in segs if x.no_speech_prob < 0.7).strip()
+
+
+NOISE_DIR = Path(__file__).parent / "data" / "noise" / "demand"
+_demand: dict = {}
+
+
+def demand(name: str, n: int, rng: random.Random) -> np.ndarray:
+    """A random stretch of a real DEMAND recording (bus, metro, station, street ...), CC BY-SA 3.0."""
+    if name not in _demand:
+        import wave
+        with wave.open(str(NOISE_DIR / f"{name}.wav")) as f:       # 16 kHz, 16-bit mono (one microphone)
+            assert f.getframerate() == 16000 and f.getsampwidth() == 2, "use the 16k DEMAND files"
+            _demand[name] = np.frombuffer(f.readframes(f.getnframes()), np.int16).astype(np.float32) / 32768
+    w = _demand[name]
+    start = rng.randrange(max(1, len(w) - n))
+    return np.resize(w[start:start + n], n)
 
 
 def main():
@@ -188,7 +222,8 @@ def main():
             if kind == "clean":
                 noisy[(i, cond)] = c["wav"]
             else:
-                src = babble(clips, i, n, rng) if kind == "babble" else traffic(n, rng)
+                src = (babble(clips, i, n, rng) if kind == "babble" else traffic(n, rng) if kind == "traffic"
+                       else demand(kind, n, rng))
                 noisy[(i, cond)] = mix(c["wav"], src, float(db.replace("dB", "")))
     now = datetime(2026, 12, 19, 12, 0)
     table = defaultdict(lambda: defaultdict(float))

@@ -195,7 +195,37 @@ NOISE_DIR = None
 for d in sorted(glob.glob("/kaggle/input/**/", recursive=True)):
     if "noise" in d.lower() and glob.glob(os.path.join(d, "*.wav")) + glob.glob(os.path.join(d, "*.mp3")):
         NOISE_DIR = d; break
-print("Street noise folder:", NOISE_DIR or "none (synthetic noise only)")
+print("Street noise folder:", NOISE_DIR or "none")
+
+# No uploaded noise: fetch the real noise recordings of MUSAN (Snyder, Chen & Povey 2015, openslr.org/17,
+# CC BY 4.0 / public domain per file). The archive is 11 GB; it is read as it downloads and only musan/noise/ is
+# kept, stopping once that folder has gone by. Capped in time so a slow mirror cannot eat the GPU budget.
+if NOISE_DIR is None:
+    import tarfile, time, urllib.request
+    MUSAN_URLS = ["https://us.openslr.org/resources/17/musan.tar.gz", "https://www.openslr.org/resources/17/musan.tar.gz"]
+    out_dir, kept, t0 = "/kaggle/tmp/musan_noise", 0, time.time()
+    os.makedirs(out_dir, exist_ok=True)
+    for url in MUSAN_URLS:
+        try:
+            with urllib.request.urlopen(url, timeout=60) as resp, tarfile.open(fileobj=resp, mode="r|gz") as tar:
+                seen_noise = False
+                for m in tar:
+                    if time.time() - t0 > 20 * 60:
+                        print("MUSAN: time cap reached"); break
+                    if m.name.startswith("musan/noise/") and m.isfile() and m.name.endswith(".wav"):
+                        seen_noise = True
+                        f = tar.extractfile(m)
+                        open(os.path.join(out_dir, os.path.basename(m.name)), "wb").write(f.read()); kept += 1
+                    elif seen_noise and not m.name.startswith("musan/noise"):
+                        break                     # past the noise folder: no need to download the rest
+            if kept:
+                break
+        except Exception as e:
+            print("MUSAN download failed from", url, "-", e)
+    print(f"MUSAN noise files kept: {kept} in {(time.time() - t0) / 60:.1f} min")
+    if kept >= 50:
+        NOISE_DIR = out_dir
+print("Noise recordings:", NOISE_DIR or "none (synthetic noise only)")
 """)
     else:
         code(r"""
