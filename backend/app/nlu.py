@@ -19,7 +19,8 @@ IST = timezone(timedelta(hours=5, minutes=30))
 MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
 
 INTENTS = ["BOOK_TRANSIT_TICKET", "BOOK_RIDE", "ORDER_DELIVERY", "SET_REMINDER",
-           "NAVIGATE", "CHECK_STATUS", "CANCEL_BOOKING", "UNKNOWN"]
+           "NAVIGATE", "CHECK_STATUS", "CANCEL_BOOKING", "SHOP_ONLINE", "BOOK_MOVIE", "SEND_MESSAGE", "PLAY_MEDIA",
+           "DEVICE_CONTROL", "UNKNOWN"]
 DIALOG_ACTS = ["new_request", "provide_info", "confirm", "deny", "smalltalk", "unclear"]
 
 # Slots each intent needs before it can run. Checked in code, not by the model.
@@ -31,6 +32,11 @@ REQUIRED_SLOTS = {
     "NAVIGATE": ["to_location"],
     "CHECK_STATUS": [],
     "CANCEL_BOOKING": [],
+    "SHOP_ONLINE": ["items"],
+    "BOOK_MOVIE": ["movie"],
+    "SEND_MESSAGE": ["contact", "message_text"],
+    "PLAY_MEDIA": [],
+    "DEVICE_CONTROL": [],
     "UNKNOWN": [],
 }
 

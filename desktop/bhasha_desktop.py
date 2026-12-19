@@ -30,6 +30,7 @@ import planner  # noqa: E402
 import reminders  # noqa: E402
 import vision  # noqa: E402
 import winctl  # noqa: E402
+import device  # noqa: E402
 from bridge import Bridge  # noqa: E402
 from messages import say  # noqa: E402
 
@@ -58,9 +59,11 @@ DONE_KEYS = {"final_step": None, "page_open": "page_open", "sign_in": "sign_in",
              "cart_has_other_restaurant": "cart_has_other_restaurant", "vehicle_unavailable": "vehicle_unavailable",
              "no_match": "no_match", "no_results": "no_match", "orders_open": "orders_open", "cancel_here": "cancel_here",
              "site_message": "site_message", "form_partly_filled": "form_partly_filled"}
+NOTE_KEYS = {"amazon_search", "message_typed", "message_pick_chat"}
 SITE_NAMES = {"swiggy": "Swiggy", "zomato": "Zomato", "blinkit": "Blinkit", "zepto": "Zepto", "uber": "Uber",
-              "redbus": "redBus", "irctc": "IRCTC", "maps": "Google Maps"}
-CHECKED_SITES = {"swiggy", "zomato", "blinkit", "zepto", "uber"}      # sites with a pay/book button to verify on screen
+              "redbus": "redBus", "irctc": "IRCTC", "maps": "Google Maps", "flipkart": "Flipkart", "amazon": "Amazon",
+              "bookmyshow": "BookMyShow", "youtube": "YouTube", "whatsapp": "WhatsApp"}
+CHECKED_SITES = {"swiggy", "zomato", "blinkit", "zepto", "uber", "flipkart"}      # sites with a pay/book button to verify on screen
 TEAL, INK, MUTED, BG = "#0d9488", "#0f172a", "#64748b", "#f8fafc"
 
 
@@ -90,7 +93,8 @@ class App:
         cfg = load_settings()
         self.lang = cfg.get("lang", "auto")                 # remembered: Auto can confuse Telugu and Hindi
         self.mode = cfg.get("mode", os.getenv("BHASHA_MODE", "server"))
-        planner.CITY = cfg.get("city", os.getenv("BHASHA_CITY", "hyderabad"))   # Zomato's dish pages are per city
+        planner.CITY = cfg.get("city", os.getenv("BHASHA_CITY", "hyderabad"))   # Zomato / BookMyShow pages are per city
+        planner.CONTACTS = cfg.get("contacts", {})          # WhatsApp numbers the user added (name -> number)
         self.pending_task: dict | None = None
         self.reply_lang = "en"
         self.busy = False
@@ -141,6 +145,8 @@ class App:
         self.mode_box.current([c for _, c in MODES].index(self.mode) if self.mode in SERVERS else 0)
         self.mode_box.bind("<<ComboboxSelected>>", lambda e: self._set_mode(MODES[self.mode_box.current()][1]))
         self.mode_box.pack(side="right")
+        tk.Button(row, text="Contacts", command=self._contacts_dialog, bd=0, padx=8, bg="#e2e8f0", fg=INK,
+                  font=("Segoe UI", 9), cursor="hand2").pack(side="right", padx=6)
 
         self.mic = tk.Button(r, text="🎤  Speak", font=("Segoe UI Semibold", 14), fg="white", bg=TEAL, bd=0,
                              activebackground="#0f766e", activeforeground="white", cursor="hand2",
@@ -387,6 +393,10 @@ class App:
         if kind == "none":
             return self._say(task.get("say", "not_understood"))
         if kind == "windows":
+            if task.get("action") == "device":
+                ok, what = device.run(task.get("setting"), task.get("device_action"), task.get("app"))
+                self.log(f"→ windows: {what}")
+                return self._say("device_done" if ok else "device_failed", what=what)
             return self._offer_reminder(task)
         self.last_site = task["site"] if task["site"] in ("swiggy", "uber") else self.last_site
         task = {**task, "site_name": SITE_NAMES.get(task["site"], task["site"])}
@@ -435,7 +445,11 @@ class App:
             msg, detail = m.get("message"), m.get("detail") if isinstance(m.get("detail"), dict) else {}
             self.log(f"   done: {m.get('status')} / {msg}")
             if task.get("note") and msg == "page_open":
-                return                       # already explained why it's a Maps route
+                return                       # already explained (Maps route, Amazon search, WhatsApp message)
+            if msg == "playing":
+                return self._say("playing", what=m.get("detail") if isinstance(m.get("detail"), str) else "")
+            if msg == "movie_open":
+                return self._say("movie_open", what=detail.get("movie", ""))
             site, name = task.get("site", ""), task.get("site_name") or SITE_NAMES.get(task.get("site", ""), "")
             if site in CHECKED_SITES and m.get("status") in ("ready", "needs_user"):
                 self._screen_check(name, msg == "final_step", m.get("focus"))
@@ -457,6 +471,28 @@ class App:
             key = DONE_KEYS.get(msg) or ("failed" if m.get("status") == "failed" else "handed_over")
             what = m.get("detail") if isinstance(m.get("detail"), str) else ""
             self._say(key, site=task.get("site_name") or task.get("site", ""), what=what)
+
+    def _contacts_dialog(self):
+        """Names and WhatsApp numbers for "message amma ..." (stored only on this computer, in settings.json)."""
+        win = tk.Toplevel(self.root); win.title("WhatsApp contacts"); win.attributes("-topmost", True)
+        tk.Label(win, text="Name as you say it (amma, Ravi) and number with country code (91...)",
+                 font=("Segoe UI", 9)).pack(padx=10, pady=(10, 4))
+        box = tk.Text(win, width=44, height=8, font=("Consolas", 10))
+        box.insert("1.0", "\n".join(f"{k} = {v}" for k, v in planner.CONTACTS.items()) or "amma = 91")
+        box.pack(padx=10)
+
+        def save():
+            people = {}
+            for line in box.get("1.0", "end").splitlines():
+                name, _, num = line.partition("=")
+                num = "".join(ch for ch in num if ch.isdigit())
+                if name.strip() and len(num) >= 10:
+                    people[name.strip()] = num
+            planner.CONTACTS = people
+            save_settings(contacts=people)
+            self.log(f"Saved {len(people)} contact(s).")
+            win.destroy()
+        tk.Button(win, text="Save", command=save, bg=TEAL, fg="white", bd=0, padx=14, pady=4).pack(pady=8)
 
     def _pending_timeout(self):
         if self.pending_task:                       # Chrome started but the extension never connected

@@ -198,3 +198,37 @@ def test_bridge_refuses_web_pages_and_unknown_clients(bridge):
             asyncio.run(page())
         assert e.value.response.status_code == 403
     assert not b.connected and b.send_task({"x": 1}) is None
+
+
+# -- v2 request types ---------------------------------------------------------------------------------------------
+def test_shopping_goes_to_flipkart_and_amazon_only_opens_the_search():
+    t = planner.plan("SHOP_ONLINE", {"items": [{"name": "headphones", "quantity": 1}]})
+    assert t["site"] == "flipkart" and t["stage"] == "search" and "q=headphones" in t["url"]
+    assert planner.is_final_button("flipkart", "Place Order") and not planner.is_final_button("flipkart", "Add to cart")
+    a = planner.plan("SHOP_ONLINE", {"items": [{"name": "charger", "quantity": 1}], "app": "amazon"})
+    assert a["site"] == "amazon" and a["note"] == "amazon_search" and a["final"] is None
+
+
+def test_movie_message_and_media_plans():
+    m = planner.plan("BOOK_MOVIE", {"movie": "Dune Part Three"})
+    assert m["site"] == "bookmyshow" and m["url"].endswith("/explore/movies-" + planner.CITY)
+    assert planner.plan("BOOK_MOVIE", {}) == {"kind": "none", "say": "which_movie"}
+    planner.CONTACTS = {"amma": "919876543210"}
+    w = planner.plan("SEND_MESSAGE", {"contact": "Amma", "message_text": "late avthanu"})
+    assert w["url"].startswith("https://web.whatsapp.com/send?phone=919876543210&text=late") and w["final"] is None
+    assert planner.plan("SEND_MESSAGE", {"contact": "Ravi", "message_text": "hi"})["note"] == "message_pick_chat"
+    y = planner.plan("PLAY_MEDIA", {})
+    assert y["site"] == "youtube" and "search_query=songs" in y["url"]
+
+
+def test_device_control_only_does_safe_things(monkeypatch):
+    import device
+    pressed, opened = [], []
+    monkeypatch.setattr(device, "_key", lambda vk, times=1: pressed.append((vk, times)))
+    monkeypatch.setattr(device, "_open", lambda cmd: opened.append(cmd) or True)
+    assert device.run("volume", "down", None) == (True, "volume down") and pressed == [(0xAE, 5)]
+    assert device.run(None, "open", "notepad") == (True, "opened notepad")
+    assert device.run("wifi", "off", None) == (True, "opened wifi settings")       # radios: Settings page only
+    assert device.run(None, "open", "regedit")[0] is False                          # not on the list
+    t = planner.plan("DEVICE_CONTROL", {"setting": "brightness", "device_action": "up"})
+    assert t["kind"] == "windows" and t["action"] == "device"

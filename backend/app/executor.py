@@ -19,7 +19,9 @@ from app import db, handoff
 IST = timezone(timedelta(hours=5, minutes=30))
 
 # Actions that spend money or change a booking always need an explicit "yes".
-NEEDS_CONFIRMATION = {"BOOK_TRANSIT_TICKET", "BOOK_RIDE", "ORDER_DELIVERY", "CANCEL_BOOKING"}
+# Messages are sent on the user's behalf, so they are confirmed too.
+NEEDS_CONFIRMATION = {"BOOK_TRANSIT_TICKET", "BOOK_RIDE", "ORDER_DELIVERY", "CANCEL_BOOKING", "SHOP_ONLINE",
+                      "BOOK_MOVIE", "SEND_MESSAGE"}
 
 MENU = {  # hyperlocal store catalogue, price in INR
     "biryani": 220, "chicken biryani": 240, "veg biryani": 180, "dosa": 80, "masala dosa": 90,
@@ -161,10 +163,22 @@ def cancel_booking(s):
     return {"kind": "cancellation", "status": "cancelled", "booking": b}
 
 
+def _handoff_only(kind):
+    """New request types: the web app opens the real app pre-filled; the desktop app carries them out."""
+    def run(s):
+        r = {"kind": kind, "slots": {k: v for k, v in s.items() if v not in (None, [], "")}}
+        r["handoff"] = handoff.links({"shopping": "SHOP_ONLINE", "movie": "BOOK_MOVIE", "message": "SEND_MESSAGE",
+                                      "media": "PLAY_MEDIA", "device": "DEVICE_CONTROL"}[kind], s, r)
+        return r
+    return run
+
+
 HANDLERS = {
     "BOOK_TRANSIT_TICKET": book_transit_ticket, "BOOK_RIDE": book_ride, "ORDER_DELIVERY": order_delivery,
     "SET_REMINDER": set_reminder, "NAVIGATE": navigate, "CHECK_STATUS": check_status,
-    "CANCEL_BOOKING": cancel_booking,
+    "CANCEL_BOOKING": cancel_booking, "SHOP_ONLINE": _handoff_only("shopping"), "BOOK_MOVIE": _handoff_only("movie"),
+    "SEND_MESSAGE": _handoff_only("message"), "PLAY_MEDIA": _handoff_only("media"),
+    "DEVICE_CONTROL": _handoff_only("device"),
 }
 
 
@@ -195,4 +209,12 @@ def summarise(intent: str, slots: dict) -> str:
         return f"Remind '{s.get('reminder_text')}' at {s.get('reminder_datetime')}"
     if intent == "NAVIGATE":
         return f"Directions to {s.get('to_location')}"
+    if intent == "SHOP_ONLINE":
+        where = (s.get("app") or "amazon").title()
+        return f"Find {', '.join(i['name'] for i in s.get('items') or [])} on {where} and add to cart"
+    if intent == "BOOK_MOVIE":
+        extra = f", {s['passengers']} ticket(s)" if s.get("passengers") else ""
+        return f"Tickets for {s.get('movie')}{extra} on BookMyShow"
+    if intent == "SEND_MESSAGE":
+        return f"WhatsApp {s.get('contact')}: \"{s.get('message_text')}\""
     return intent

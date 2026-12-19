@@ -284,6 +284,27 @@ ROMAN_MARKERS = {
 }
 
 
+DEVICE_WORDS = [  # (action, words) checked in this order; romanised hi/te/kn and English
+    ("mute", {"mute", "myut"}),
+    ("off", {"off", "band", "bandh", "aaphu", "aapu", "aaf", "disable"}),
+    ("on", {"on", "chalu", "chaalu", "enable"}),
+    ("up", {"jasti", "jaasti", "hechchu", "hechu", "badhao", "badha", "badhaao", "zyada", "penchu", "penchandi",
+            "increase", "up", "louder", "full", "max", "high"}),
+    ("down", {"kammi", "kam", "tagginchu", "tagginchandi", "taggu", "decrease", "down", "lower", "low", "less",
+              "slow"}),
+    ("open", {"open", "kholo", "khol", "tegi", "tegeyiri", "teruvu", "terichu", "launch", "start", "chalao"}),
+]
+
+
+def device_action(words: list[str]) -> str | None:
+    """'up' / 'down' / 'on' / 'off' / 'mute' / 'open' from a Windows control request, else None."""
+    ws = {romanize(w).lower() for w in words} | {w.lower() for w in words}
+    for action, vocab in DEVICE_WORDS:
+        if ws & vocab:
+            return action
+    return None
+
+
 def detect_lang(words: list[str], hint: str | None = None) -> str:
     """Script first (native letters are unambiguous), then the speech recogniser's language, then marker words."""
     counts = {k: 0 for k in SCRIPTS}

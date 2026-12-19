@@ -146,6 +146,10 @@ def _done_reply(intent: str, r: dict) -> str:
         return f"Reminder set: {r['text']}."
     if intent == "NAVIGATE":
         return f"Opening directions to {r['to']}."
+    if intent in ("SHOP_ONLINE", "BOOK_MOVIE", "SEND_MESSAGE", "PLAY_MEDIA"):
+        return "Ready. Tap the button to open it, or use the desktop app to have it done for you."
+    if intent == "DEVICE_CONTROL":
+        return "Controlling the computer works in the BHASHA desktop app."
     if intent == "CHECK_STATUS":
         if r["status"] == "not_found":
             return r["message"]

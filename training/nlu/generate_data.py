@@ -15,8 +15,11 @@ import re
 from pathlib import Path
 
 INTENTS = ["BOOK_TRANSIT_TICKET", "BOOK_RIDE", "ORDER_DELIVERY", "SET_REMINDER", "NAVIGATE",
-           "CHECK_STATUS", "CANCEL_BOOKING", "AFFIRM", "DENY", "INFORM", "SMALLTALK", "UNKNOWN"]
-SLOTS = ["FROM", "TO", "DATE", "TIME", "PAX", "MODE", "VEHICLE", "QTY", "ITEM", "ADDRESS", "REMIND", "REF"]
+           "CHECK_STATUS", "CANCEL_BOOKING", "AFFIRM", "DENY", "INFORM", "SMALLTALK", "UNKNOWN",
+           # v2 (desktop assistant): online shopping, movie tickets, messages, music/video, Windows controls
+           "SHOP_ONLINE", "BOOK_MOVIE", "SEND_MESSAGE", "PLAY_MEDIA", "DEVICE_CONTROL"]
+SLOTS = ["FROM", "TO", "DATE", "TIME", "PAX", "MODE", "VEHICLE", "QTY", "ITEM", "ADDRESS", "REMIND", "REF",
+         "APP", "MOVIE", "CONTACT", "MESSAGE", "QUERY", "SETTING"]
 TAGS = ["O"] + [f"{p}-{s}" for s in SLOTS for p in ("B", "I")]
 
 # ------------------------------------------------------------------ lexicons
@@ -110,12 +113,82 @@ ADDRESS_FULL = ["3rd cross Jayanagar", "flat 402 Prestige Apartments", "12th mai
                 "Sector 62 Noida", "block B hostel", "house number 45 Ameerpet"]
 REMIND = {
     "kn": ["medicine tagoloke", "amma ge call maadoke", "current bill kattoke", "gas book maadoke",
-           "meeting ge hogoke", "milk tharoke"],
+           "meeting ge hogoke", "milk tharoke", "train ticket book maadoke", "bus ticket book maadoke",
+           "vegetables khareedi maadoke", "tarkari tharoke", "auto book maadoke", "biryani order maadoke",
+           "movie ticket book maadoke", "rent kattoke"],
     "hi": ["dawai lene ka", "mummy ko call karne ka", "bijli bill bharne ka", "gas booking karne ka",
-           "meeting join karne ka", "gym jaane ka"],
-    "te": ["mandulu vesukovadaniki", "ammaki call cheyyadaniki", "current bill kattadaniki", "meeting ki vellali ani"],
-    "en": ["take my medicine", "call mom", "pay the electricity bill", "join the standup meeting", "water the plants"],
+           "meeting join karne ka", "gym jaane ka", "train ticket book karne ka", "sabzi lene ka",
+           "cab book karne ka", "khana order karne ka", "movie ticket book karne ka", "rent bharne ka"],
+    "te": ["mandulu vesukovadaniki", "ammaki call cheyyadaniki", "current bill kattadaniki", "meeting ki vellali ani",
+           "train ticket book cheyyadaniki", "kooragayalu konadaniki", "auto book cheyyadaniki",
+           "biryani order cheyyadaniki", "rent kattadaniki"],
+    "en": ["take my medicine", "call mom", "pay the electricity bill", "join the standup meeting", "water the plants",
+           "book the train tickets", "buy vegetables", "order groceries", "book a cab to the airport", "pay rent"],
 }
+
+
+# ------------------------------------------------------------------ v2 lexicons (desktop assistant)
+APPS = {  # app names as people say them; tagged APP. Native spellings as speech models write them.
+    "food": ["swiggy", "zomato", "blinkit", "zepto", "instamart", "స్విగ్గీ", "జొమాటో", "स्विगी", "ज़ोमैटो", "ಸ್ವಿಗ್ಗಿ", "ಜೊಮ್ಯಾಟೊ"],
+    "ride": ["uber", "ola", "rapido", "namma yatri", "ఉబర్", "ओला", "ಉಬರ್", "ಓಲಾ"],
+    "shop": ["amazon", "flipkart", "myntra", "meesho", "ajio", "అమెజాన్", "ఫ్లిప్‌కార్ట్", "अमेज़न", "फ्लिपकार्ट",
+             "ಅಮೆಜಾನ್", "ಫ್ಲಿಪ್‌ಕಾರ್ಟ್"],
+    "media": ["youtube", "spotify", "యూట్యూబ్", "यूट्यूब", "ಯೂಟ್ಯೂಬ್"],
+    "desk": ["notepad", "calculator", "chrome", "settings", "file explorer", "word", "excel", "paint", "camera",
+             "vs code", "powerpoint", "whatsapp", "spotify", "task manager", "control panel"],
+}
+HELDOUT_APPS = {"meesho", "namma yatri", "instamart", "task manager"}
+PRODUCTS = {
+    "all": ["headphones", "earphones", "bluetooth earphones", "phone cover", "mobile cover", "charger", "fast charger",
+            "power bank", "usb cable", "type c cable", "laptop bag", "backpack", "shoes", "running shoes", "slippers",
+            "t shirt", "jeans", "kurta", "saree", "watch", "smart watch", "notebook", "pen", "mouse", "keyboard",
+            "bluetooth speaker", "trimmer", "mixer grinder", "iron box", "bedsheet", "pillow", "umbrella",
+            "sunglasses", "wallet", "perfume", "tiffin box", "pressure cooker", "phone stand", "hair dryer",
+            "school bag", "lunch box", "books", "monitor", "pen drive", "memory card", "selfie stick"],
+    "kn": ["ಹೆಡ್‌ಫೋನ್", "ಚಾರ್ಜರ್", "ಶೂ"], "hi": ["हेडफोन", "चार्जर", "जूते", "घड़ी"], "te": ["హెడ్‌ఫోన్", "ఛార్జర్", "చెప్పులు"],
+}
+HELDOUT_PRODUCTS = {"selfie stick", "pen drive", "hair dryer", "చెప్పులు"}
+MOVIES = ["Pushpa 2", "Devara", "Salaar", "KGF 2", "Kantara", "Jawan", "Pathaan", "Animal", "Stree 2", "RRR", "Leo",
+          "Jailer", "Bagheera", "Game Changer", "Toxic", "Avatar", "Inside Out 2", "Dune", "Hanu Man", "Dunki",
+          "Singham Again", "Kalki", "Max", "Fighter", "Bhairathi Ranagal", "Lucky Baskhar", "Amaran", "Vettaiyan",
+          "Bhool Bhulaiyaa 3", "Moana 2", "Gladiator 2", "Sankranthiki Vasthunam", "UI", "Daaku Maharaaj",
+          "పుష్ప 2", "దేవర", "पुष्पा 2", "ಕಾಂತಾರ", "ಭೈರತಿ ರಣಗಲ್"]
+HELDOUT_MOVIES = {"Kalki", "Max", "Fighter", "UI", "Amaran", "ಭೈರತಿ ರಣಗಲ್"}
+CONTACTS = {
+    "kn": ["amma", "appa", "akka", "tamma", "ajji", "Rahul", "Priya", "Kavya", "Suresh", "Ramesh", "boss", "manager",
+           "ಅಮ್ಮ", "ಅಪ್ಪ", "ಅಕ್ಕ"],
+    "hi": ["mummy", "papa", "didi", "bhai", "dadi", "Rahul", "Priya", "Neha", "Amit", "Pooja", "boss", "sir",
+           "मम्मी", "पापा", "दीदी"],
+    "te": ["amma", "nanna", "akka", "chelli", "thammudu", "Ravi", "Sneha", "Divya", "Arjun", "Kiran", "boss",
+           "అమ్మ", "నాన్న", "అక్క"],
+    "en": ["mom", "dad", "Rahul", "Priya", "Arjun", "Sneha", "my boss", "the team", "Kiran", "Ananya"],
+}
+HELDOUT_CONTACTS = {"ajji", "dadi", "chelli", "Ananya", "Pooja"}
+MESSAGES = {
+    "kn": ["naanu late aagthini", "naanu mane ge barta iddini", "oota aaytha", "meeting ge 10 nimisha late",
+           "nanage call maadu", "naale sigona", "happy birthday", "naanu reach aade", "bus alli iddini",
+           "ನಾನು ಲೇಟ್ ಆಗ್ತೀನಿ", "ಮನೆಗೆ ಬರ್ತಾ ಇದ್ದೀನಿ"],
+    "hi": ["main late ho jaunga", "ghar aa raha hoon", "khana kha liya", "mujhe call karo", "meeting 5 baje hai",
+           "kal milte hain", "happy birthday", "main pahunch gaya", "traffic mein hoon", "मैं लेट हो जाऊंगा",
+           "घर आ रहा हूँ"],
+    "te": ["nenu late avthanu", "intiki vasthunna", "bhojanam ayyinda", "naaku call cheyyi", "repu kaluddam",
+           "happy birthday", "nenu reach ayyanu", "traffic lo unnanu", "నేను లేట్ అవుతాను", "ఇంటికి వస్తున్నా"],
+    "en": ["i will be late", "reached home", "call me back", "running ten minutes late", "happy birthday",
+           "see you tomorrow", "i am on my way", "stuck in traffic", "the meeting is at five"],
+}
+QUERIES = {
+    "all": ["arijit singh songs", "telugu songs", "kannada songs", "hindi songs", "devotional songs", "pushpa songs",
+            "cricket highlights", "lofi music", "spb songs", "ilayaraja hits", "kids rhymes", "comedy videos",
+            "biryani recipe", "news", "old melodies", "workout music", "anirudh songs", "dsp songs", "ar rahman songs",
+            "kishore kumar songs", "bhajans", "motivational speech", "rain sounds", "trending songs", "songs",
+            "music", "video songs", "movie trailer"],
+    "kn": ["ಕನ್ನಡ ಹಾಡುಗಳು", "ಭಕ್ತಿ ಗೀತೆ"], "hi": ["पुराने गाने", "भजन"], "te": ["తెలుగు పాటలు", "భక్తి పాటలు"],
+}
+HELDOUT_QUERIES = {"rain sounds", "anirudh songs", "movie trailer", "భక్తి పాటలు"}
+SETTINGS_ = {"kn": ["volume", "sound", "brightness", "wifi", "bluetooth", "ವಾಲ್ಯೂಮ್"],
+             "hi": ["volume", "awaaz", "brightness", "wifi", "bluetooth", "आवाज़"],
+             "te": ["volume", "sound", "brightness", "wifi", "bluetooth", "వాల్యూమ్"],
+             "en": ["volume", "sound", "brightness", "wifi", "bluetooth", "screen brightness"]}
 
 # Case markers glued to (or written after) place names in speech transcripts.
 FROM_MARK = {"kn": ["inda", "ninda", "nindha", "ಇಂದ", "ನಿಂದ"], "hi": ["se", "से"], "te": ["nunchi", "nundi", "నుంచి"],
@@ -149,37 +222,50 @@ T = {
   "kn": ["{FROM} {fm} {TO} {tm} {VEHICLE} book maadi", "{TO} {tm} ondu {VEHICLE} beku {TIME}",
          "{VEHICLE} book maadu {FROM} {fm} {TO} {tm}", "{DATE} {TIME} {TO} {tm} {VEHICLE} book maadi",
          "anna {TO} {tm} hogbeku {VEHICLE} kalsi", "{FROM} {fm} {TO} {tm} ondu {VEHICLE} maadi {TIME}",
-         "ನನಗೆ {TO} {tm} {VEHICLE} ಬೇಕು", "!{TIME} {FROM} {fm} {VEHICLE} beku {TO} {tm} hogoke"],
+         "ನನಗೆ {TO} {tm} {VEHICLE} ಬೇಕು", "{APPR} alli {FROM} {fm} {TO} {tm} {VEHICLE} book maadi",
+         "!{TIME} {FROM} {fm} {VEHICLE} beku {TO} {tm} hogoke"],
   "hi": ["{FROM} {fm} {TO} {tm} {VEHICLE} book karo", "{TO} ke liye {VEHICLE} book karo {TIME}",
          "bhaiya {TO} jaana hai {VEHICLE} bulao", "{DATE} {TIME} {FROM} {fm} {TO} {tm} {VEHICLE} chahiye",
          "ek {VEHICLE} book kar do {TO} tak {FROM} {fm}", "{TO} जाने के लिए {VEHICLE} बुक करो",
+         "{APPR} pe {FROM} {fm} {TO} {tm} {VEHICLE} book karo",
          "!{TIME} {VEHICLE} bhejo {FROM} pe {TO} jaana hai"],
   "te": ["{FROM} {fm} {TO} {tm} {VEHICLE} book cheyyi", "{TO} {tm} {VEHICLE} kavali {TIME}",
          "{DATE} {TIME} {TO} {tm} vellali {VEHICLE} book cheyyandi", "anna {TO} {tm} {VEHICLE} pampinchu",
+         "{APPR} lo {FROM} {fm} {TO} {tm} {VEHICLE} book cheyyi",
          "!{FROM} {fm} {VEHICLE} kavali {TO} {tm}"],
   "en": ["book an {VEHICLE} from {FROM} to {TO}", "i need a {VEHICLE} to {TO} {TIME}",
          "get me a {VEHICLE} to {TO} from {FROM} {DATE} {TIME}", "call a {VEHICLE} to {TO}",
+         "book an {APPR} {VEHICLE} from {FROM} to {TO}",
          "!schedule a {VEHICLE} pickup at {FROM} going to {TO} {TIME}"],
  },
  "ORDER_DELIVERY": {
   "kn": ["{ITEMS} order maadi", "{ITEMS} beku {ADDRESS} kalsi", "{ITEMS} tharisi", "{ITEMS} order maadu bega",
-         "{ITEMS} order maadi {ADDRESS}", "ನನಗೆ {ITEMS} ಬೇಕು", "{ITEMS} ಆರ್ಡರ್ ಮಾಡಿ", "!hasivagide {ITEMS} order maadi"],
+         "{ITEMS} order maadi {ADDRESS}", "ನನಗೆ {ITEMS} ಬೇಕು", "{ITEMS} ಆರ್ಡರ್ ಮಾಡಿ", "{APPF} alli {ITEMS} order maadi",
+         "{APPF} inda {ITEMS} tharisi", "{ITEMS} {APPF} nalli order maadu", "!hasivagide {ITEMS} order maadi"],
   "hi": ["{ITEMS} order karo", "{ITEMS} mangwa do {ADDRESS}", "mujhe {ITEMS} chahiye", "{ITEMS} bhej do {ADDRESS}",
-         "{ITEMS} ऑर्डर करो", "!bhook lagi hai {ITEMS} manga do"],
+         "{ITEMS} ऑर्डर करो", "{APPF} se {ITEMS} order karo", "{APPF} pe {ITEMS} mangao", "{ITEMS} {APPF} se mangwa do",
+         "!bhook lagi hai {ITEMS} manga do"],
   "te": ["{ITEMS} order cheyyi", "{ITEMS} kavali {ADDRESS} pampinchu", "naaku {ITEMS} kavali",
-         "{ITEMS} ఆర్డర్ చేయి", "!aakaliga undi {ITEMS} order cheyyandi"],
+         "{ITEMS} ఆర్డర్ చేయి", "{APPF} lo {ITEMS} order cheyyi", "{APPF} nunchi {ITEMS} teppinchu",
+         "!aakaliga undi {ITEMS} order cheyyandi"],
   "en": ["order {ITEMS}", "i want {ITEMS} delivered to {ADDRESS}", "get me {ITEMS}", "please order {ITEMS} for {ADDRESS}",
+         "order {ITEMS} on {APPF}", "get {ITEMS} from {APPF}",
          "!can you deliver {ITEMS}"],
  },
  "SET_REMINDER": {
   "kn": ["{DATE} {TIME} {REMIND} nenapisu", "{TIME} {REMIND} remind maadi", "{REMIND} remind maadi {DATE} {TIME}",
+         "{DATE} {TIME} {REMIND} remainder haaki", "{DATE} {TIME} {REMIND} reminder haaku please",
+         "{TIME} {REMIND} ondu remainder set maadi",
          "{DATE} {TIME} ondu reminder set maadi {REMIND}", "ನನಗೆ {TIME} {REMIND} ನೆನಪಿಸು",
          "!{TIME} {REMIND} alarm idu"],
   "hi": ["{DATE} {TIME} {REMIND} reminder lagao", "{TIME} mujhe {REMIND} yaad dilana", "{REMIND} reminder set karo {DATE} {TIME}",
+         "{DATE} {TIME} {REMIND} remainder laga do", "{TIME} {REMIND} ka reminder daal do",
          "{DATE} {TIME} याद दिलाना {REMIND}", "!{TIME} ka alarm lagao {REMIND}"],
   "te": ["{DATE} {TIME} {REMIND} gurthu cheyyi", "{TIME} {REMIND} reminder pettu", "{REMIND} remind cheyyi {DATE} {TIME}",
+         "{DATE} {TIME} {REMIND} remainder pettu", "{TIME} {REMIND} gurthu cheyyandi please",
          "!{TIME} {REMIND} alarm pettu"],
   "en": ["remind me to {REMIND} {DATE} {TIME}", "set a reminder {TIME} to {REMIND}", "{DATE} {TIME} remind me to {REMIND}",
+         "set a remainder {DATE} {TIME} to {REMIND}",
          "!don't let me forget to {REMIND} {TIME}"],
  },
  "NAVIGATE": {
@@ -238,13 +324,14 @@ T = {
  },
  "INFORM": {
   "kn": ["{FROM} {fm}", "{TO} {tm}", "{FROM} {fm} {TO} {tm}", "{DATE} {TIME}", "{TIME}", "{PAX}", "{MODE}", "{VEHICLE}",
-         "{ITEMS}", "{ADDRESS}", "{DATE}", "{TO} {tm} {PAX}", "!{TIME} {PAX}"],
+         "{ITEMS}", "{ADDRESS}", "{DATE}", "{TO} {tm} {PAX}", "naavu {PAX} iddivi", "{PAX} iddivi", "!{TIME} {PAX}"],
   "hi": ["{FROM} {fm}", "{TO} {tm}", "{FROM} {fm} {TO} {tm}", "{DATE} {TIME}", "{TIME}", "{PAX}", "{MODE}", "{VEHICLE}",
-         "{ITEMS}", "{ADDRESS}", "!{TO} {tm} {DATE}"],
+         "{ITEMS}", "{ADDRESS}", "hum {PAX} hain", "{PAX} hain", "!{TO} {tm} {DATE}"],
   "te": ["{FROM} {fm}", "{TO} {tm}", "{FROM} {fm} {TO} {tm}", "{DATE} {TIME}", "{TIME}", "{PAX}", "{ITEMS}", "{ADDRESS}",
+         "memu {PAX} unnamu", "{PAX} unnamu",
          "!{TO} {tm} {TIME}"],
   "en": ["from {FROM}", "to {TO}", "from {FROM} to {TO}", "{DATE} {TIME}", "{TIME}", "{PAX}", "{MODE}", "{VEHICLE}",
-         "{ITEMS}", "{ADDRESS}", "!going to {TO}"],
+         "{ITEMS}", "{ADDRESS}", "we are {PAX}", "!going to {TO}"],
  },
  "SMALLTALK": {
   "kn": ["namaskara", "hello anna", "thank you", "dhanyavaadagalu", "chennagiddira", "yenu samachara", "ನಮಸ್ಕಾರ",
@@ -258,20 +345,87 @@ T = {
          "hey there", "thanks a lot", "!nice", "!cheers"],
  },
  "UNKNOWN": {
-  "kn": ["ivattu weather hegide", "cricket score yenu", "ondu song play maadi", "joke helu", "aa", "mmm",
+  "kn": ["ivattu weather hegide", "cricket score yenu", "joke helu", "aa", "mmm",
          "nange gottilla", "ondu nimisha", "yenu", "aa aa", "cinema yaavudu chennagide", "news helu", "uh",
          "alarm off maadi", "ನನಗೆ ಗೊತ್ತಿಲ್ಲ", "!yaaru neenu", "!light off maadi"],
-  "hi": ["aaj mausam kaisa hai", "cricket score kya hai", "gaana bajao", "ek joke sunao", "hmm", "accha",
+  "hi": ["aaj mausam kaisa hai", "cricket score kya hai", "ek joke sunao", "hmm", "accha",
          "pata nahi", "ek minute", "kya", "umm", "movie batao", "news sunao", "ye kya hai", "पता नहीं",
          "!tum kaun ho", "!light band karo"],
-  "te": ["ee roju weather ela undi", "cricket score entha", "oka song play cheyyi", "joke cheppu", "hmm",
+  "te": ["ee roju weather ela undi", "cricket score entha", "joke cheppu", "hmm",
          "naaku teliyadu", "oka nimisham", "emi", "movie cheppu", "news cheppu", "నాకు తెలియదు",
          "!nuvvu evaru", "!light off cheyyi"],
-  "en": ["what's the weather", "play some music", "tell me a joke", "who won the match", "uh", "hmm",
-         "what time is it", "one second", "what", "umm", "set the volume", "turn on wifi", "i don't know",
-         "!open instagram", "!who are you"],
+  "en": ["what's the weather", "tell me a joke", "who won the match", "uh", "hmm",
+         "what time is it", "one second", "what", "umm", "i don't know",
+         "!what is the capital of india", "!who are you"],
  },
 }
+
+T.update({
+ "SHOP_ONLINE": {
+  "kn": ["{APPS} alli {ITEMSP} order maadi", "{ITEMSP} {APPS} alli buy maadi", "{APPS} nalli ondu {ITEM1P} hudukku",
+         "nanage ondu {ITEM1P} beku {APPS} inda", "{ITEMSP} cart ge haaku {APPS} alli", "ondu {ITEM1P} online order maadi",
+         "{APPS} open maadi {ITEM1P} hudukku", "ನನಗೆ {APPS} ಅಲ್ಲಿ {ITEM1P} ಬೇಕು", "!{APPS} alli {ITEM1P} kharidi maadi",
+         "!online alli {ITEMSP} tagoli"],
+  "hi": ["{APPS} se {ITEMSP} order karo", "{APPS} pe {ITEM1P} dhundo", "mujhe {APPS} se ek {ITEM1P} chahiye",
+         "{ITEMSP} cart me daalo {APPS} pe", "ek {ITEM1P} online order kar do", "{APPS} पर {ITEM1P} ऑर्डर करो",
+         "{APPS} kholo aur {ITEM1P} search karo", "!{APPS} se {ITEM1P} khareed do", "!online {ITEMSP} mangwa do"],
+  "te": ["{APPS} lo {ITEMSP} order cheyyi", "{APPS} lo {ITEM1P} vethuku", "naaku {APPS} lo oka {ITEM1P} kavali",
+         "{ITEMSP} cart lo pettu {APPS} lo", "oka {ITEM1P} online lo order cheyyi", "{APPS} లో {ITEM1P} ఆర్డర్ చేయి",
+         "!{APPS} lo {ITEM1P} konu", "!online lo {ITEMSP} teppinchu"],
+  "en": ["order {ITEMSP} on {APPS}", "search {APPS} for {ITEM1P}", "buy a {ITEM1P} from {APPS}",
+         "add {ITEMSP} to my {APPS} cart", "order a {ITEM1P} online", "!find me a {ITEM1P} on {APPS}",
+         "!i want to buy {ITEMSP} online"],
+ },
+ "BOOK_MOVIE": {
+  "kn": ["{DATE} {TIME} {MOVIE} movie ge {PAX} ticket book maadi", "{MOVIE} cinema ge ticket beku {DATE}",
+         "{PAX} {MOVIE} ticket book maadi {TIME} show", "{MOVIE} movie ticket bookmyshow alli maadi",
+         "{DATE} {MOVIE} show ge {PAX} seat book maadi", "ನನಗೆ {MOVIE} ಸಿನಿಮಾ ಟಿಕೆಟ್ ಬೇಕು",
+         "!{DATE} {MOVIE} nodoke {PAX} ticket book maadi", "!{MOVIE} film ge {PAX} ticket"],
+  "hi": ["{DATE} {TIME} {MOVIE} ke {PAX} ticket book karo", "{MOVIE} movie ki ticket chahiye {DATE}",
+         "{PAX} ke liye {MOVIE} ka show book karo {TIME}", "bookmyshow pe {MOVIE} ki ticket nikalo",
+         "{MOVIE} फिल्म की टिकट बुक करो", "!{DATE} {MOVIE} dekhni hai {PAX} ticket nikalo", "!{MOVIE} ke {PAX} seat"],
+  "te": ["{DATE} {TIME} {MOVIE} cinema ki {PAX} tickets book cheyyi", "{MOVIE} movie ticket kavali {DATE}",
+         "{PAX} ki {MOVIE} show book cheyyandi {TIME}", "bookmyshow lo {MOVIE} tickets book cheyyi",
+         "{MOVIE} సినిమా టికెట్ బుక్ చేయి", "!{DATE} {MOVIE} chudali {PAX} tickets", "!{MOVIE} ki {PAX} seats"],
+  "en": ["book {PAX} tickets for {MOVIE} {DATE} {TIME}", "get me tickets for {MOVIE} {DATE}",
+         "{MOVIE} movie tickets for {PAX} {TIME}", "book {MOVIE} on bookmyshow", "!i want to watch {MOVIE} {DATE} book seats"],
+ },
+ "SEND_MESSAGE": {
+  "kn": ["{CONTACT} ge {MESSAGE} anta message kalsu", "{CONTACT} ge whatsapp maadi {MESSAGE} anta",
+         "{CONTACT} ge message haaku {MESSAGE}", "{CONTACT} ge {MESSAGE} anta text maadi",
+         "whatsapp alli {CONTACT} ge {MESSAGE} anta kalsu", "!{CONTACT} ge {MESSAGE} anta helu whatsapp alli"],
+  "hi": ["{CONTACT} ko message bhejo ki {MESSAGE}", "{CONTACT} ko whatsapp karo {MESSAGE}", "{CONTACT} ko bolo {MESSAGE}",
+         "{CONTACT} ko text karo ki {MESSAGE}", "whatsapp pe {CONTACT} ko bhejo {MESSAGE}",
+         "!whatsapp pe {CONTACT} ko likho {MESSAGE}"],
+  "te": ["{CONTACT} ki {MESSAGE} ani message pampu", "{CONTACT} ki whatsapp lo {MESSAGE} ani pampinchu",
+         "{CONTACT} ki {MESSAGE} ani text cheyyi", "whatsapp lo {CONTACT} ki {MESSAGE} ani pampu",
+         "!{CONTACT} ki {MESSAGE} ani cheppu whatsapp lo"],
+  "en": ["send a message to {CONTACT} saying {MESSAGE}", "whatsapp {CONTACT} {MESSAGE}", "text {CONTACT} that {MESSAGE}",
+         "message {CONTACT} {MESSAGE}", "!tell {CONTACT} on whatsapp {MESSAGE}"],
+ },
+ "PLAY_MEDIA": {
+  "kn": ["youtube alli {QUERY} play maadi", "{QUERY} haaku", "{QUERY} play maadu", "{APPM} nalli {QUERY} haaku",
+         "ondu song play maadi", "{QUERY} haaki please", "ಯೂಟ್ಯೂಬ್ ಅಲ್ಲಿ {QUERY} ಹಾಕು", "!{QUERY} kelbeku haaku"],
+  "hi": ["youtube pe {QUERY} chalao", "{QUERY} bajao", "{QUERY} play karo", "{APPM} pe {QUERY} lagao", "gaana bajao",
+         "koi {QUERY} chala do", "यूट्यूब पर {QUERY} चलाओ", "!{QUERY} sunao"],
+  "te": ["youtube lo {QUERY} play cheyyi", "{QUERY} pettu", "{QUERY} play cheyyi", "{APPM} lo {QUERY} pettu",
+         "oka song play cheyyi", "యూట్యూబ్ లో {QUERY} పెట్టు", "!{QUERY} vinipinchu"],
+  "en": ["play {QUERY} on youtube", "play {QUERY}", "put on some {QUERY}", "play {QUERY} on {APPM}", "play some music",
+         "!i want to listen to {QUERY}"],
+ },
+ "DEVICE_CONTROL": {
+  "kn": ["{SETTING} jasti maadi", "{SETTING} kammi maadi", "{SETTING} on maadi", "{SETTING} off maadi",
+         "{APPD} open maadi", "{APPD} tegi", "{SETTING} full maadi", "{SETTING} mute maadi",
+         "!{SETTING} swalpa kammi maadu", "!{APPD} start maadi"],
+  "hi": ["{SETTING} badhao", "{SETTING} kam karo", "{SETTING} chalu karo", "{SETTING} band karo", "{APPD} kholo",
+         "{APPD} open karo", "{SETTING} full kar do", "{SETTING} mute karo", "!{SETTING} thoda kam kar do", "!{APPD} chalao"],
+  "te": ["{SETTING} penchu", "{SETTING} tagginchu", "{SETTING} on cheyyi", "{SETTING} off cheyyi", "{APPD} open cheyyi",
+         "{SETTING} full cheyyi", "{SETTING} mute cheyyi", "!{APPD} teruvu", "!{SETTING} konchem tagginchu"],
+  "en": ["turn up the {SETTING}", "turn down the {SETTING}", "turn on {SETTING}", "turn off {SETTING}", "open {APPD}",
+         "launch {APPD}", "mute the {SETTING}", "!can you lower the {SETTING}", "!start {APPD}"],
+ },
+})
+
 KIND = {"kn": ["order", "ticket", "auto", "ride", "booking"], "hi": ["order", "ticket", "auto", "ride", "booking"],
         "te": ["order", "ticket", "auto", "ride", "booking"], "en": ["order", "ticket", "ride", "cab", "booking"]}
 
@@ -359,6 +513,24 @@ def fill(template, lang, rng, test):
             segs += items_segments(rng, lang, test)
         elif key == "ITEM1":
             segs.append((_pick(rng, ITEMS["all"], HELDOUT_ITEMS, test), "ITEM"))
+        elif key in ("ITEM1P", "ITEMSP"):          # products for online shopping (tagged ITEM like food)
+            pool = PRODUCTS["all"] + PRODUCTS.get(lang, [])
+            if key == "ITEMSP" and rng.random() < 0.5:
+                segs.append((str(rng.randint(1, 3)) if rng.random() < 0.5 else rng.choice(QTY[lang]), "QTY"))
+            segs.append((_pick(rng, pool, HELDOUT_PRODUCTS, test), "ITEM"))
+        elif key in ("APPF", "APPR", "APPS", "APPM", "APPD"):
+            kind = {"APPF": "food", "APPR": "ride", "APPS": "shop", "APPM": "media", "APPD": "desk"}[key]
+            segs.append((_pick(rng, APPS[kind], HELDOUT_APPS, test), "APP"))
+        elif key == "MOVIE":
+            segs.append((_pick(rng, MOVIES, HELDOUT_MOVIES, test), "MOVIE"))
+        elif key == "CONTACT":
+            segs.append((_pick(rng, CONTACTS[lang], HELDOUT_CONTACTS, test), "CONTACT"))
+        elif key == "MESSAGE":
+            segs.append((rng.choice(MESSAGES[lang]), "MESSAGE"))
+        elif key == "QUERY":
+            segs.append((_pick(rng, QUERIES["all"] + QUERIES.get(lang, []), HELDOUT_QUERIES, test), "QUERY"))
+        elif key == "SETTING":
+            segs.append((rng.choice(SETTINGS_[lang]), "SETTING"))
         elif key == "KIND":
             segs.append((rng.choice(KIND[lang]), None))
         elif key == "REF":

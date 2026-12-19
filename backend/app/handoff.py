@@ -107,6 +107,27 @@ def ics(text: str, at: datetime, uid: str) -> str:
     return "\r\n".join(lines) + "\r\n"
 
 
+def amazon(query: str) -> str:
+    return "https://www.amazon.in/s?" + urlencode({"k": query})
+
+
+def flipkart(query: str) -> str:
+    return "https://www.flipkart.com/search?" + urlencode({"q": query})
+
+
+def youtube(query: str) -> str:
+    return "https://www.youtube.com/results?" + urlencode({"search_query": query})
+
+
+def whatsapp_share(text: str) -> str:
+    """WhatsApp's own click-to-chat link: opens WhatsApp with the text typed; the user picks the chat and sends."""
+    return "https://wa.me/?" + urlencode({"text": text}, quote_via=quote)
+
+
+def bookmyshow(movie: str) -> str:
+    return "https://in.bookmyshow.com/explore/home?" + urlencode({"q": movie})
+
+
 def links(intent: str, slots: dict, result: dict) -> list[dict]:
     """Buttons for the result card: [{app, label, url, primary}], best first. Empty when there's nothing to open."""
     out = []
@@ -129,6 +150,19 @@ def links(intent: str, slots: dict, result: dict) -> list[dict]:
             add("Swiggy", f"Find {dish} on Swiggy", swiggy(dish), primary=n == 0)
         if dishes:
             add("Google Maps", f"{dishes[0].title()} near me", maps_search(f"{dishes[0]} restaurants near me"))
+    elif intent == "SHOP_ONLINE":
+        q = " ".join(i["name"] for i in slots.get("items") or [] if i.get("name"))
+        if q:
+            first = flipkart if (slots.get("app") or "") == "flipkart" else amazon
+            add("Flipkart" if first is flipkart else "Amazon", f"Find {q}", first(q), primary=True)
+            add("Amazon" if first is flipkart else "Flipkart", f"Find {q}", (amazon if first is flipkart else flipkart)(q))
+    elif intent == "BOOK_MOVIE" and slots.get("movie"):
+        add("BookMyShow", f"{slots['movie']} on BookMyShow", bookmyshow(slots["movie"]), primary=True)
+    elif intent == "SEND_MESSAGE" and slots.get("message_text"):
+        add("WhatsApp", f"Send to {slots.get('contact') or 'a chat'} in WhatsApp", whatsapp_share(slots["message_text"]),
+            primary=True)
+    elif intent == "PLAY_MEDIA":
+        add("YouTube", "Play on YouTube", youtube(slots.get("media_query") or "songs"), primary=True)
     elif intent == "SET_REMINDER" and result.get("remind_at"):
         at = datetime.fromisoformat(result["remind_at"])
         text = result.get("text") or "Reminder"

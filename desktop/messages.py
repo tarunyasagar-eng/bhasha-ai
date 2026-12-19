@@ -38,6 +38,43 @@ M = {
         "te": "Uber కోసం ఆ place సరిగ్గా దొరకలేదు, అందుకే Google Maps లో route చూపిస్తున్నా.",
         "kn": "Uber ಗೆ ಆ place ಸರಿಯಾಗಿ ಸಿಗಲಿಲ್ಲ, ಅದಕ್ಕೆ Google Maps ನಲ್ಲಿ route ತೋರಿಸ್ತಿದ್ದೀನಿ.",
     },
+    "device_done": {
+        "en": "Done: {what}.", "hi": "हो गया: {what}।", "te": "అయిపోయింది: {what}.", "kn": "ಆಯ್ತು: {what}.",
+    },
+    "device_failed": {
+        "en": "Sorry, {what}.", "hi": "माफ़ कीजिए, {what}।", "te": "క్షమించండి, {what}.", "kn": "ಕ್ಷಮಿಸಿ, {what}.",
+    },
+    "playing": {
+        "en": "Playing on YouTube: {what}", "hi": "YouTube पर चल रहा है: {what}",
+        "te": "YouTube లో play అవుతోంది: {what}", "kn": "YouTube ಅಲ್ಲಿ play ಆಗ್ತಿದೆ: {what}",
+    },
+    "movie_open": {
+        "en": "{what} is open on BookMyShow. Choose the language, show and seats, then book it yourself.",
+        "hi": "BookMyShow पर {what} खुल गई। भाषा, show और seats चुनकर booking आप कीजिए।",
+        "te": "BookMyShow లో {what} ఓపెన్ అయ్యింది. భాష, show, seats ఎంచుకుని మీరే book చేయండి.",
+        "kn": "BookMyShow ನಲ್ಲಿ {what} ಓಪನ್ ಆಗಿದೆ. ಭಾಷೆ, show, seats ಆರಿಸಿ ನೀವೇ book ಮಾಡಿ.",
+    },
+    "which_movie": {
+        "en": "Which movie?", "hi": "कौन सी movie?", "te": "ఏ movie?", "kn": "ಯಾವ movie?",
+    },
+    "amazon_search": {
+        "en": "Here is the search on Amazon. I can fill the cart for you on Flipkart; on Amazon please pick it yourself.",
+        "hi": "Amazon पर search खोल दिया। Flipkart पर cart मैं भर सकता हूँ; Amazon पर आप चुन लीजिए।",
+        "te": "Amazon లో search ఓపెన్ చేశా. Flipkart లో cart నేను నింపగలను; Amazon లో మీరే ఎంచుకోండి.",
+        "kn": "Amazon ನಲ್ಲಿ search ಓಪನ್ ಮಾಡಿದೆ. Flipkart ನಲ್ಲಿ cart ನಾನು ತುಂಬಬಲ್ಲೆ; Amazon ನಲ್ಲಿ ನೀವೇ ಆರಿಸಿ.",
+    },
+    "message_typed": {
+        "en": "The message is typed in WhatsApp. Read it and press Send yourself.",
+        "hi": "WhatsApp में message लिख दिया। पढ़कर Send आप दबाइए।",
+        "te": "WhatsApp లో message type చేశా. చదివి Send మీరే నొక్కండి.",
+        "kn": "WhatsApp ನಲ್ಲಿ message type ಮಾಡಿದ್ದೀನಿ. ಓದಿ Send ನೀವೇ ಒತ್ತಿ.",
+    },
+    "message_pick_chat": {
+        "en": "WhatsApp is open with the message typed. Pick the chat and press Send yourself. Add numbers under Contacts to skip this.",
+        "hi": "WhatsApp में message लिखा है। Chat चुनकर Send आप दबाइए। Contacts में number जोड़ेंगे तो यह step नहीं होगा।",
+        "te": "WhatsApp లో message రెడీ. Chat ఎంచుకుని Send మీరే నొక్కండి. Contacts లో number add చేస్తే ఈ step ఉండదు.",
+        "kn": "WhatsApp ನಲ್ಲಿ message ರೆಡಿ. Chat ಆರಿಸಿ Send ನೀವೇ ಒತ್ತಿ. Contacts ಅಲ್ಲಿ number ಸೇರಿಸಿದರೆ ಈ step ಇರಲ್ಲ.",
+    },
     "ready_cart": {
         "en": "Your {site} cart is ready{total}. Check it, then press the highlighted button yourself.",
         "hi": "{site} cart तैयार है{total}। देख लीजिए, फिर highlighted button आप दबाइए।",

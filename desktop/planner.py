@@ -30,6 +30,8 @@ FINAL_BUTTONS = {
     "uber": r"^\s*(request|confirm)\b",
     "redbus": r"proceed to (book|pay)|book (seat|now)|make payment|pay\s*₹",
     "irctc": r"book now|make payment|pay\s*(&|and)\s*book|pay\s*₹",
+    "flipkart": r"^\s*(place order|buy now|buy at|buy this now|continue|accept & continue|pay)",
+    "bookmyshow": r"proceed|pay\s*₹|book\s*\d+\s*ticket|^\s*pay\b",
 }
 
 # Apps the user can name, in any script. The first one named wins; otherwise food -> Swiggy, groceries -> Blinkit.
@@ -172,6 +174,35 @@ def _intercity(mode: str, frm: str | None, to: str | None, when: datetime | None
     return None
 
 
+CONTACTS: dict[str, str] = {}   # name -> phone with country code; set by the desktop app from the user's settings
+
+
+def _shop(s: dict, text: str) -> dict:
+    items = [i["name"] for i in s.get("items") or [] if i.get("name")]
+    if not items:
+        return {"kind": "none", "say": "which_food"}
+    app = (s.get("app") or "") + " " + (text or "")
+    q = _strip_apps(items[0])
+    if re.search(r"amazon|అమెజాన్|अमेज़न|ಅಮೆಜಾನ್", app, re.I):
+        # Amazon's pages could not be checked for automation, so it opens the search for the user to continue.
+        return {"kind": "browser", "site": "amazon", "action": "open", "final": None, "url": handoff.amazon(q),
+                "summary": f"search {q}", "note": "amazon_search"}
+    return {"kind": "browser", "site": "flipkart", "action": "shop", "stage": "search", "url": handoff.flipkart(q),
+            "items": [{"name": q, "quantity": 1}], "final": FINAL_BUTTONS["flipkart"], "summary": q}
+
+
+def _message(s: dict) -> dict:
+    who, text = s.get("contact") or "", s.get("message_text") or ""
+    if not text:
+        return {"kind": "none", "say": "not_understood"}
+    phone = next((v for k, v in CONTACTS.items() if k.lower() == who.lower()), None)
+    q = urlencode({"phone": phone, "text": text} if phone else {"text": text}, quote_via=quote)
+    # WhatsApp's own link opens the chat with the message typed in. The user reads it and presses Send.
+    return {"kind": "browser", "site": "whatsapp", "action": "open", "final": None,
+            "url": ("https://web.whatsapp.com/send?" if phone else "https://wa.me/?") + q,
+            "summary": f"{who}: {text}", "note": "message_typed" if phone else "message_pick_chat", "contact": who}
+
+
 def plan(intent: str, slots: dict, last_site: str | None = None, text: str = "") -> dict:
     """Return a task dict. kind is 'browser' (run by the Chrome extension), 'windows' (run by the desktop app)
     or 'none' (nothing to do; 'say' explains why). `text` is what the user said, used to spot a named app."""
@@ -221,6 +252,30 @@ def plan(intent: str, slots: dict, last_site: str | None = None, text: str = "")
         return {"kind": "windows", "action": "reminder", "text": s.get("reminder_text") or "Reminder",
                 "at": at.isoformat(timespec="minutes"), "calendar_url": handoff.google_calendar(
                     s.get("reminder_text") or "Reminder", at), "summary": f"{s.get('reminder_text')} @ {at:%d %b %H:%M}"}
+
+    if intent == "SHOP_ONLINE":
+        return _shop(s, text)
+
+    if intent == "BOOK_MOVIE":
+        if not s.get("movie"):
+            return {"kind": "none", "say": "which_movie"}
+        return {"kind": "browser", "site": "bookmyshow", "action": "movie", "stage": "list",
+                "url": f"https://in.bookmyshow.com/explore/movies-{CITY}", "movie": s["movie"],
+                "final": FINAL_BUTTONS["bookmyshow"], "summary": s["movie"]}
+
+    if intent == "SEND_MESSAGE":
+        return _message(s)
+
+    if intent == "PLAY_MEDIA":
+        q = s.get("media_query") or "songs"
+        return {"kind": "browser", "site": "youtube", "action": "play", "stage": "results", "url": handoff.youtube(q),
+                "query": q, "final": None, "summary": q}
+
+    if intent == "DEVICE_CONTROL":
+        if not (s.get("setting") or s.get("app")):
+            return {"kind": "none", "say": "not_understood"}
+        return {"kind": "windows", "action": "device", "setting": s.get("setting"), "device_action": s.get("device_action"),
+                "app": s.get("app"), "summary": " ".join(x for x in (s.get("device_action"), s.get("setting") or s.get("app")) if x)}
 
     if intent in ("CHECK_STATUS", "CANCEL_BOOKING"):
         site = last_site if last_site in ("swiggy", "uber") else "swiggy"

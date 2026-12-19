@@ -14,30 +14,35 @@ from app import lexicon
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 TASK_INTENTS = {"BOOK_TRANSIT_TICKET", "BOOK_RIDE", "ORDER_DELIVERY", "SET_REMINDER", "NAVIGATE",
-                "CHECK_STATUS", "CANCEL_BOOKING"}
+                "CHECK_STATUS", "CANCEL_BOOKING", "SHOP_ONLINE", "BOOK_MOVIE", "SEND_MESSAGE", "PLAY_MEDIA",
+                "DEVICE_CONTROL"}
 
 REPLIES = {
     "kn": {"from_location": "ಎಲ್ಲಿಂದ ಹೊರಡಬೇಕು?", "to_location": "ಎಲ್ಲಿಗೆ ಹೋಗಬೇಕು?", "items": "ಏನು order ಮಾಡಬೇಕು?",
            "reminder_text": "ಏನು ನೆನಪಿಸಬೇಕು?", "reminder_datetime": "ಯಾವಾಗ ನೆನಪಿಸಬೇಕು?",
            "confirm": "{summary}. Confirm ಮಾಡಲಾ?", "unclear": "ಕ್ಷಮಿಸಿ, ಸರಿಯಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಇನ್ನೊಮ್ಮೆ ಹೇಳಿ.",
            "smalltalk": "ನಮಸ್ಕಾರ! Ticket, auto ಅಥವಾ food order, ಏನು ಬೇಕು?", "ok": "ಸರಿ.", "cancelled": "ಸರಿ, ಅದನ್ನು ಮಾಡುವುದಿಲ್ಲ.",
-           "nothing_pending": "ಈಗ confirm ಮಾಡಲು ಏನೂ ಇಲ್ಲ. ಏನು ಮಾಡಬೇಕು?"},
+           "nothing_pending": "ಈಗ confirm ಮಾಡಲು ಏನೂ ಇಲ್ಲ. ಏನು ಮಾಡಬೇಕು?", "movie": "ಯಾವ movie?",
+           "contact": "ಯಾರಿಗೆ message ಕಳಿಸಬೇಕು?", "message_text": "Message ಅಲ್ಲಿ ಏನು ಬರೆಯಬೇಕು?"},
     "hi": {"from_location": "कहाँ से निकलना है?", "to_location": "कहाँ जाना है?", "items": "क्या order करना है?",
            "reminder_text": "किस बात की याद दिलाऊँ?", "reminder_datetime": "कब याद दिलाऊँ?",
            "confirm": "{summary}. Confirm करूँ?", "unclear": "माफ़ कीजिए, ठीक से सुनाई नहीं दिया। फिर से बोलिए।",
            "smalltalk": "नमस्ते! Ticket, auto या खाना, क्या चाहिए?", "ok": "ठीक है।", "cancelled": "ठीक है, नहीं करता।",
-           "nothing_pending": "अभी confirm करने के लिए कुछ नहीं है। क्या करना है?"},
+           "nothing_pending": "अभी confirm करने के लिए कुछ नहीं है। क्या करना है?", "movie": "कौन सी movie?",
+           "contact": "किसको message भेजना है?", "message_text": "Message में क्या लिखूँ?"},
     "te": {"from_location": "ఎక్కడి నుంచి బయలుదేరాలి?", "to_location": "ఎక్కడికి వెళ్ళాలి?", "items": "ఏమి order చేయాలి?",
            "reminder_text": "ఏమి గుర్తు చేయాలి?", "reminder_datetime": "ఎప్పుడు గుర్తు చేయాలి?",
            "confirm": "{summary}. Confirm చేయనా?", "unclear": "క్షమించండి, సరిగ్గా వినపడలేదు. మళ్ళీ చెప్పండి.",
            "smalltalk": "నమస్కారం! Ticket, auto లేదా food order, ఏం కావాలి?", "ok": "సరే.", "cancelled": "సరే, అది చేయను.",
-           "nothing_pending": "ఇప్పుడు confirm చేయడానికి ఏమీ లేదు. ఏం చేయాలి?"},
+           "nothing_pending": "ఇప్పుడు confirm చేయడానికి ఏమీ లేదు. ఏం చేయాలి?", "movie": "ఏ movie?",
+           "contact": "ఎవరికి message పంపాలి?", "message_text": "Message లో ఏమి రాయాలి?"},
     "en": {"from_location": "Where are you starting from?", "to_location": "Where do you want to go?",
            "items": "What would you like to order?", "reminder_text": "What should I remind you about?",
            "reminder_datetime": "When should I remind you?", "confirm": "{summary}. Shall I confirm?",
            "unclear": "Sorry, I didn't catch that. Please say it again.",
            "smalltalk": "Hello! Tickets, rides or food: what do you need?", "ok": "Okay.", "cancelled": "Okay, I won't do that.",
-           "nothing_pending": "There's nothing waiting for a yes right now. What would you like to do?"},
+           "nothing_pending": "There's nothing waiting for a yes right now. What would you like to do?",
+           "movie": "Which movie?", "contact": "Who should I send it to?", "message_text": "What should the message say?"},
 }
 BCP47 = {"kn": "kn-IN", "hi": "hi-IN", "te": "te-IN", "en": "en-IN"}
 
@@ -109,7 +114,9 @@ def build_slots(sp, intent, now, native_sp=None):
     native = dict(enumerate(native_sp or []))
     s = {"from_location": None, "to_location": None, "transit_mode": None, "passengers": None,
          "travel_datetime": None, "vehicle_type": None, "items": [], "delivery_address": None,
-         "reminder_text": None, "reminder_datetime": None, "reference_id": None}
+         "reminder_text": None, "reminder_datetime": None, "reference_id": None,
+         "app": None, "movie": None, "contact": None, "message_text": None, "media_query": None, "setting": None,
+         "device_action": None}
     date_t = " ".join(v for k, v in sp if k == "DATE") or None
     time_t = " ".join(v for k, v in sp if k == "TIME") or None
     qty = None
@@ -135,6 +142,18 @@ def build_slots(sp, intent, now, native_sp=None):
             s["reminder_text"] = v
         elif k == "REF":
             s["reference_id"] = v.upper()
+        elif k == "APP":
+            s["app"] = lexicon.romanize(nv).lower() if nv != v else v.lower()
+        elif k == "MOVIE":
+            s["movie"] = v.title() if v.isascii() else v
+        elif k == "CONTACT":
+            s["contact"] = nv
+        elif k == "MESSAGE":
+            s["message_text"] = nv
+        elif k == "QUERY":
+            s["media_query"] = nv
+        elif k == "SETTING":
+            s["setting"] = {"awaaz": "volume", "sound": "volume", "screen brightness": "brightness"}.get(v.lower(), v.lower())
     if date_t or time_t:
         key = "reminder_datetime" if intent == "SET_REMINDER" else "travel_datetime"
         s[key] = lexicon.datetime_from(date_t, time_t, now)
@@ -193,6 +212,8 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
             act, intent = "unclear", pending_intent
 
     slots = build_slots(sp, intent, now, native_sp)
+    if intent == "DEVICE_CONTROL":
+        slots["device_action"] = lexicon.device_action(words) or ("open" if slots.get("app") else None)
     if act == "confirm" and pending:
         slots = pending["slots"]
     langs = [lang] + (["en"] if lang != "en" and any(w.isascii() and w.isalpha() for w in words) else [])
