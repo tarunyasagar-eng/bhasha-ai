@@ -20,25 +20,25 @@ TASK_INTENTS = {"BOOK_TRANSIT_TICKET", "BOOK_RIDE", "ORDER_DELIVERY", "SET_REMIN
 REPLIES = {
     "kn": {"from_location": "ಎಲ್ಲಿಂದ ಹೊರಡಬೇಕು?", "to_location": "ಎಲ್ಲಿಗೆ ಹೋಗಬೇಕು?", "items": "ಏನು order ಮಾಡಬೇಕು?",
            "reminder_text": "ಏನು ನೆನಪಿಸಬೇಕು?", "reminder_datetime": "ಯಾವಾಗ ನೆನಪಿಸಬೇಕು?",
-           "confirm": "{summary}. Confirm ಮಾಡಲಾ?", "unclear": "ಕ್ಷಮಿಸಿ, ಸರಿಯಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಇನ್ನೊಮ್ಮೆ ಹೇಳಿ.",
+           "confirm": "{summary}. Confirm ಮಾಡಲಾ?", "guess": "ನಿಮಗೆ ಇದು ಬೇಕಾ: {summary}?", "unclear": "ಕ್ಷಮಿಸಿ, ಸರಿಯಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಇನ್ನೊಮ್ಮೆ ಹೇಳಿ.",
            "smalltalk": "ನಮಸ್ಕಾರ! Ticket, auto ಅಥವಾ food order, ಏನು ಬೇಕು?", "ok": "ಸರಿ.", "cancelled": "ಸರಿ, ಅದನ್ನು ಮಾಡುವುದಿಲ್ಲ.",
            "nothing_pending": "ಈಗ confirm ಮಾಡಲು ಏನೂ ಇಲ್ಲ. ಏನು ಮಾಡಬೇಕು?", "movie": "ಯಾವ movie?",
            "contact": "ಯಾರಿಗೆ message ಕಳಿಸಬೇಕು?", "message_text": "Message ಅಲ್ಲಿ ಏನು ಬರೆಯಬೇಕು?"},
     "hi": {"from_location": "कहाँ से निकलना है?", "to_location": "कहाँ जाना है?", "items": "क्या order करना है?",
            "reminder_text": "किस बात की याद दिलाऊँ?", "reminder_datetime": "कब याद दिलाऊँ?",
-           "confirm": "{summary}. Confirm करूँ?", "unclear": "माफ़ कीजिए, ठीक से सुनाई नहीं दिया। फिर से बोलिए।",
+           "confirm": "{summary}. Confirm करूँ?", "guess": "क्या आपका मतलब है: {summary}?", "unclear": "माफ़ कीजिए, ठीक से सुनाई नहीं दिया। फिर से बोलिए।",
            "smalltalk": "नमस्ते! Ticket, auto या खाना, क्या चाहिए?", "ok": "ठीक है।", "cancelled": "ठीक है, नहीं करता।",
            "nothing_pending": "अभी confirm करने के लिए कुछ नहीं है। क्या करना है?", "movie": "कौन सी movie?",
            "contact": "किसको message भेजना है?", "message_text": "Message में क्या लिखूँ?"},
     "te": {"from_location": "ఎక్కడి నుంచి బయలుదేరాలి?", "to_location": "ఎక్కడికి వెళ్ళాలి?", "items": "ఏమి order చేయాలి?",
            "reminder_text": "ఏమి గుర్తు చేయాలి?", "reminder_datetime": "ఎప్పుడు గుర్తు చేయాలి?",
-           "confirm": "{summary}. Confirm చేయనా?", "unclear": "క్షమించండి, సరిగ్గా వినపడలేదు. మళ్ళీ చెప్పండి.",
+           "confirm": "{summary}. Confirm చేయనా?", "guess": "మీ ఉద్దేశం ఇదేనా: {summary}?", "unclear": "క్షమించండి, సరిగ్గా వినపడలేదు. మళ్ళీ చెప్పండి.",
            "smalltalk": "నమస్కారం! Ticket, auto లేదా food order, ఏం కావాలి?", "ok": "సరే.", "cancelled": "సరే, అది చేయను.",
            "nothing_pending": "ఇప్పుడు confirm చేయడానికి ఏమీ లేదు. ఏం చేయాలి?", "movie": "ఏ movie?",
            "contact": "ఎవరికి message పంపాలి?", "message_text": "Message లో ఏమి రాయాలి?"},
     "en": {"from_location": "Where are you starting from?", "to_location": "Where do you want to go?",
            "items": "What would you like to order?", "reminder_text": "What should I remind you about?",
-           "reminder_datetime": "When should I remind you?", "confirm": "{summary}. Shall I confirm?",
+           "reminder_datetime": "When should I remind you?", "confirm": "{summary}. Shall I confirm?", "guess": "Did you mean: {summary}?",
            "unclear": "Sorry, I didn't catch that. Please say it again.",
            "smalltalk": "Hello! Tickets, rides or food: what do you need?", "ok": "Okay.", "cancelled": "Okay, I won't do that.",
            "nothing_pending": "There's nothing waiting for a yes right now. What would you like to do?",
@@ -84,6 +84,7 @@ class _Model:
                 k = int(p_slot[j].argmax()); word_tags[w] = self.tags[k]; word_conf[w] = float(p_slot[j, k])
             prev = w
         k = int(p_int.argmax())
+        self.last_probs = {name: float(p) for name, p in zip(self.intents, p_int)}   # for "did you mean ...?"
         return self.intents[k], float(p_int[k]), word_tags, word_conf
 
 
@@ -136,7 +137,7 @@ def build_slots(sp, intent, now, native_sp=None):
         elif k == "QTY":
             qty = lexicon.number(v) or 1
         elif k == "ITEM":
-            s["items"].append({"name": v, "quantity": qty or 1}); qty = None
+            s["items"].append({"name": lexicon.item(v), "quantity": qty or 1}); qty = None
         elif k == "ADDRESS":
             s["delivery_address"] = lexicon.address(v)
         elif k == "REMIND":
@@ -158,10 +159,34 @@ def build_slots(sp, intent, now, native_sp=None):
     if date_t or time_t:
         key = "reminder_datetime" if intent == "SET_REMINDER" else "travel_datetime"
         s[key] = lexicon.datetime_from(date_t, time_t, now)
+    if qty and not s.get("passengers") and intent in ("BOOK_TRANSIT_TICKET", "BOOK_RIDE", "BOOK_MOVIE"):
+        s["passengers"] = qty          # "eradu bus tickets": a count with no item is the number of tickets
     return s
 
 
 CONFIRM_MIN = float(os.getenv("NLU_CONFIRM_MIN", "0.9"))
+GUESS_MIN = float(os.getenv("NLU_GUESS_MIN", "0.15"))
+_GUESS_SLOTS = {"NAVIGATE": {"TO"}, "BOOK_RIDE": {"FROM", "TO", "VEHICLE"}, "BOOK_TRANSIT_TICKET": {"FROM", "TO", "MODE"},
+                "ORDER_DELIVERY": {"ITEM"}, "SET_REMINDER": {"REMIND"}}
+
+
+def _best_guess(keys: set, probs: dict) -> str | None:
+    """When the model can't place a request, a likely task from the details it did pick up, to ask "did you mean
+    ...?" about (never run without a yes). None when nothing points to a task: then we ask to repeat."""
+    alt = max((i for i in TASK_INTENTS if i in probs), key=probs.get, default=None)
+    if alt and probs[alt] >= GUESS_MIN and keys & _GUESS_SLOTS.get(alt, {"__"}):
+        return alt
+    if "ITEM" in keys:
+        return "ORDER_DELIVERY"
+    if "REMIND" in keys:
+        return "SET_REMINDER"
+    if keys & {"FROM", "TO"}:
+        if "MODE" in keys:
+            return "BOOK_TRANSIT_TICKET"
+        if "VEHICLE" in keys:
+            return "BOOK_RIDE"
+        return "NAVIGATE" if "TO" in keys else None
+    return None
 
 
 def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | None = None) -> dict:
@@ -196,6 +221,12 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
     else:
         act, intent = ("provide_info" if label == pending_intent else "new_request"), label
 
+    guessed = False
+    if act == "unclear" and not pending:
+        g = _best_guess({k for k, _ in sp}, getattr(m, "last_probs", {}))
+        if g:
+            act, intent, guessed = "new_request", g, True
+
     # Safety net for money: at the confirmation step a clear yes/no word decides ("no" wins), and the
     # model alone may only confirm when it is very sure; otherwise we ask again.
     if pending and pending.get("stage") == "awaiting_confirmation":
@@ -217,9 +248,12 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
         slots["device_action"] = lexicon.device_action(words) or ("open" if slots.get("app") else None)
     if act == "confirm" and pending:
         slots = pending["slots"]
+    # Places matched by sound rather than heard exactly ("Erbal" -> Hebbal) are confirmed even for free actions.
+    sounds_like = [v for k, v in (native_sp or sp) if k in ("FROM", "TO") and lexicon.is_sound_guess(v)]
     langs = [lang] + (["en"] if lang != "en" and any(w.isascii() and w.isalpha() for w in words) else [])
     return {
         "dialog_act": act, "intent": intent, "slots": slots, "confidence": round(conf, 4),
+        "guessed": guessed, "places_by_sound": sounds_like,
         "detected_languages": langs, "english_gloss": "",
         "reply": None,                       # filled by build_reply() once the dialog state is known
         "reply_language": BCP47[lang], "lang": lang, "model_intent": label,
@@ -241,8 +275,10 @@ def done_prefix(lang: str) -> str:
     return DONE.get(lang, "")
 
 
-def build_reply(lang: str, status: str, missing: list, preview: str | None) -> str:
+def build_reply(lang: str, status: str, missing: list, preview: str | None, guessed: bool = False) -> str:
     r = REPLIES.get(lang, REPLIES["en"])
+    if status == "awaiting_confirmation" and guessed:
+        return r["guess"].format(summary=preview or "")
     if status == "needs_info" and missing:
         return r.get(missing[0], r["unclear"])
     if status == "awaiting_confirmation":

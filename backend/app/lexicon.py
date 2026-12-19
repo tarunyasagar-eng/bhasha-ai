@@ -42,6 +42,12 @@ _CANON.update({"bangalore airport": "Airport", "kia": "Airport", "mg road": "MG 
                "silkboard": "Silk Board", "majestic bus stand": "Majestic", "gurugram": "Gurgaon",
                "hitec city": "Hitech City", "hi tech city": "Hitech City", "high tech city": "Hitech City",
                "cyberabad": "Hitech City", "secunderabad station": "Secunderabad", "rgia": "Shamshabad"})
+# How Kannada/Telugu speech is written by the speech models for very common places ("MG Road ge" -> "Enjiroge").
+_CANON.update({"enjiro": "MG Road", "enji ro": "MG Road", "emjiro": "MG Road", "enjirod": "MG Road", "emji rod": "MG Road",
+               "mg rod": "MG Road", "em ji road": "MG Road", "enjirodu": "MG Road",
+               "vail fil": "Whitefield", "vait fil": "Whitefield", "vaitfil": "Whitefield", "white fil": "Whitefield",
+               "wait field": "Whitefield", "vait fild": "Whitefield", "vaitfild": "Whitefield",
+               "er pot": "Airport", "erpot": "Airport", "er port": "Airport", "eyar port": "Airport", "eyarport": "Airport"})
 # How our speech models have actually misheard place names in testing (Telugu model: "Shamshabad" -> "Hinsabad").
 _CANON.update({"hinsabad": "Shamshabad", "himsabad": "Shamshabad", "hamsabad": "Shamshabad",
                "simsabad": "Shamshabad", "shamsabad airport": "Shamshabad", "shamshabad airport": "Shamshabad"})
@@ -146,6 +152,18 @@ def _known_from_glued(raw: str) -> str | None:
     return _sound_match(raw.lower().replace(" ", ""))
 
 
+def is_sound_guess(raw: str) -> bool:
+    """True when `raw` became a known place only by sounding like it, not by spelling or a listed mishearing."""
+    r = romanize(raw) if _has_native(raw) else raw
+    got = place(r)
+    if got not in _KNOWN:
+        return False
+    key = r.lower().strip().replace(" ", "")
+    stems = [key] + [key[: -len(t)] for t in GLUED_TAILS if key.endswith(t) and len(key) - len(t) >= 4]
+    target = _phon(got)
+    return not any(st in _CANON or _phon(st) == target or st == got.lower().replace(" ", "") for st in stems)
+
+
 def known_place(text: str) -> str | None:
     """The canonical name if `text` matches a place we know (exactly, by spelling or by sound), else None."""
     p = place(text)
@@ -194,8 +212,70 @@ for words, start in [
         NUM[w] = start + i
 NUM.update({"char": 4, "chaar": 4, "naaku": 4, "ombathu": 9, "paach": 5, "panch": 5, "do": 2, "pachh": 5,
             "पाँच": 5, "चार": 4})
+NUM.update({"oka": 1, "okka": 1, "iradu": 2, "erdu": 2, "yeradu": 2, "yerdu": 2, "mudu": 3, "muru": 3, "mooddu": 3,
+            "nalku": 4, "nalugu": 4, "aidhu": 5, "ayidu": 5})
+
+
+def _loose(w: str) -> str:
+    """Spelling-tolerant key for number words: "mooru"/"muru", "moodu"/"mudu", "naalku"/"nalku"."""
+    w = w.replace("oo", "u").replace("ee", "i").replace("aa", "a")
+    return re.sub(r"(.)\1", r"\1", w)
+
+
+NUM_LOOSE = {_loose(k): v for k, v in NUM.items() if k.isascii()}
 PEOPLE = {"obba": 1, "obbaru": 1, "okaru": 1, "ibbaru": 2, "iddaru": 2, "mugguru": 3, "naluguru": 4, "ಇಬ್ಬರು": 2,
           "ಒಬ್ಬರು": 1, "ఇద్దరు": 2, "ముగ్గురు": 3, "నలుగురు": 4}
+
+
+# Food and grocery names, written however the speech model spells them ("filtar coffee", "kesaribat", "haliyu").
+DISHES = ["dosa", "masala dosa", "set dosa", "rava idli", "idli", "vada", "biryani", "chicken biryani", "veg biryani",
+          "mutton biryani", "filter coffee", "coffee", "tea", "chai", "pizza", "burger", "bread", "curd", "paneer butter masala",
+          "samosa", "paratha", "aloo paratha", "rice", "water bottle", "fried rice", "noodles", "pongal", "upma",
+          "kesari bath", "bisi bele bath", "parotta", "gobi manchurian", "lassi", "butter naan", "dal", "chapati",
+          "ice cream", "banana", "onion", "tomato", "ragi mudde", "khara bath", "atta", "sugar", "eggs", "milk"]
+GROCERY_WORDS = {"haalu": "milk", "halu": "milk", "paalu": "milk", "palu": "milk", "doodh": "milk", "dudh": "milk",
+                 "mosaru": "curd", "perugu": "curd", "dahi": "curd", "motte": "eggs", "guddu": "eggs", "anda": "eggs",
+                 "ande": "eggs", "aata": "atta", "sakkare": "sugar", "chini": "sugar", "cheeni": "sugar"}
+
+
+def _food_key(t: str) -> str:
+    t = t.lower().replace(" ", "")
+    for a, b in (("th", "t"), ("dh", "d"), ("bh", "b"), ("ph", "f"), ("kh", "k"), ("w", "v")):
+        t = t.replace(a, b)
+    t = re.sub(r"[aeiouy]+", "a", t)
+    return re.sub(r"(.)\1+", r"\1", t).rstrip("a")
+
+
+_FOOD = {}
+for _d in DISHES:
+    _FOOD.setdefault(_food_key(_d), _d)
+for _w, _d in GROCERY_WORDS.items():
+    _FOOD.setdefault(_food_key(_w), _d)
+
+
+def item(name: str) -> str:
+    """The usual name of a dish or grocery item when the transcript's spelling is clearly one; else unchanged."""
+    raw = name.strip()
+    if not raw.isascii():
+        return raw
+    low = raw.lower()
+    if low in GROCERY_WORDS:
+        return GROCERY_WORDS[low]
+    forms = [low] + [low[: -len(e)] for e in ("annu", "nnu", "yu", "vu", "u") if low.endswith(e) and len(low) - len(e) >= 3]
+    for f in forms:
+        if f in GROCERY_WORDS:
+            return GROCERY_WORDS[f]
+        k = _food_key(f)
+        if len(k) >= 3 and k in _FOOD:
+            return _FOOD[k]
+    k = _food_key(low)
+    if len(k) >= 6:
+        scored = sorted(((difflib.SequenceMatcher(None, k, fk).ratio(), d) for fk, d in _FOOD.items()), reverse=True)
+        best = scored[0]
+        runner = next((x for x in scored[1:] if x[1] != best[1]), (0, None))
+        if best[0] >= 0.88 and best[0] - runner[0] >= 0.08:
+            return best[1]
+    return raw
 
 
 def number(text: str) -> int | None:
@@ -209,6 +289,12 @@ def number(text: str) -> int | None:
             return PEOPLE[w]
         if w in NUM:
             return NUM[w]
+        if w.isascii() and len(w) >= 3 and _loose(w) in NUM_LOOSE:
+            return NUM_LOOSE[_loose(w)]
+        if not w.isascii() and _has_native(w):
+            r = romanize(w)
+            if r in NUM or _loose(r) in NUM_LOOSE:
+                return NUM.get(r) or NUM_LOOSE[_loose(r)]
     return None
 
 

@@ -212,3 +212,35 @@ def test_we_are_three_people_keeps_the_number():
     f = nlu_local.understand("naavu mooru jana iddivi", {"intent": "BOOK_TRANSIT_TICKET", "stage": "collecting",
                                                           "slots": {}}, now, "kn")
     assert f["dialog_act"] == "provide_info" and f["slots"]["passengers"] == 3
+
+
+def test_unclear_request_with_a_place_asks_did_you_mean():
+    from app import main
+    r = asyncio.run(main.handle_turn("t-guess", "elektranik sitige ondage rudiyalli", {"language_code": "kn-IN"}, "test"))
+    assert r["status"] == "awaiting_confirmation" and r["intent"] == "NAVIGATE"
+    assert "Electronic City" in r["reply"] and r["reply"].endswith("?")
+    off_topic = asyncio.run(main.handle_turn("t-joke", "tell me a joke", {"language_code": "en-IN"}, "test"))
+    assert off_topic["status"] == "unclear"          # nothing to guess from: ask to repeat, never invent a task
+
+
+def test_place_matched_by_sound_is_confirmed_even_for_directions():
+    from app import main
+    r = asyncio.run(main.handle_turn("t-sound", "Erbal ge hogakke route heli", {"language_code": "kn-IN"}, "test"))
+    assert r["status"] == "awaiting_confirmation" and "Hebbal" in r["reply"]
+    ok = asyncio.run(main.handle_turn("t-exact", "malleshwaram ge hogakke route heli", {"language_code": "kn-IN"}, "test"))
+    assert ok["status"] == "executed"
+
+
+@pytest.mark.parametrize("heard,name", [("filtar coffee", "filter coffee"), ("kesaribat", "kesari bath"),
+                                        ("bisi bilyabat", "bisi bele bath"), ("haliyu", "milk"), ("motte", "eggs"),
+                                        ("phone cover", "phone cover"), ("vada pav", "vada pav")])
+def test_food_names_are_spelled_the_usual_way(heard, name):
+    assert lexicon.item(heard) == name
+
+
+def test_ticket_counts():
+    now = datetime.datetime(2026, 12, 20, 10, 0)
+    for text, n in [("banashankari inda rajajinagar ge eradu bus tickets beku", 2),
+                    ("koti nunchi shamshabad ki mudu metro ticketlu book cheyi", 3)]:
+        assert nlu_local.understand(text, None, now, None)["slots"]["passengers"] == n
+    assert nlu_local.understand("eradu dosa order maadi", None, now, None)["slots"]["items"][0]["quantity"] == 2

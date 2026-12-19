@@ -207,7 +207,8 @@ async def handle_turn(sid: str, text: str, asr: dict | None, provider: str) -> d
         if missing:
             SESSIONS[sid] = {"intent": intent, "slots": slots, "stage": "needs_info", "lang": frame.get("lang")}
             status = "needs_info"
-        elif intent in executor.NEEDS_CONFIRMATION or conf < LOW_CONFIDENCE:
+        elif (intent in executor.NEEDS_CONFIRMATION or conf < LOW_CONFIDENCE or frame.get("guessed")
+              or frame.get("places_by_sound")):
             SESSIONS[sid] = {"intent": intent, "slots": slots, "stage": "awaiting_confirmation", "lang": frame.get("lang")}
             status, preview = "awaiting_confirmation", executor.summarise(intent, slots)
         else:
@@ -217,7 +218,7 @@ async def handle_turn(sid: str, text: str, asr: dict | None, provider: str) -> d
     if not reply:  # local model: replies come from templates in the user's language
         from app import nlu_local
         reply = nlu_local.build_reply(frame.get("lang", "en"), "smalltalk" if act == "smalltalk" else status,
-                                      missing, preview)
+                                      missing, preview, guessed=bool(frame.get("guessed")))
 
     if frame.get("lang"):
         SESSION_LANG[sid] = frame["lang"]
