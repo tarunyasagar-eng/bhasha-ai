@@ -132,7 +132,7 @@ scripts work on an Always Free Ampere VM. A voice request takes about 2 seconds 
 ```bat
 :: first setup, and every later update (pulls main from GitHub, rebuilds, restarts)
 ssh -i <key> ubuntu@<ip> "PUBLIC_IP=<ip> bash -s" < deploy\oracle_setup.sh
-:: team code + HF token for /collect (typed hidden, sent over SSH, never stored here)
+:: team code (typed) + HF token (read from the clipboard) for /collect, sent over SSH, never stored here
 backend\venv\Scripts\python deploy\oracle_secrets.py --ip <ip> --key <key>
 ```
 In Oracle's console the subnet's security list must allow TCP 80 and 443 from `0.0.0.0/0`; the script opens them in
