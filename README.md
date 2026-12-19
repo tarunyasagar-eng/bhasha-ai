@@ -1,0 +1,151 @@
+# BHASHA AI 2.0, by team VOXNOVA
+
+**Speak in Kanglish, Hinglish or Tenglish. It understands, asks for anything missing, confirms, and does it.**
+
+A speech-to-intent prototype for noisy, code-mixed Indian speech (AICUXORA 2027, PS-02). It takes audio,
+returns a structured action with a confidence score, and runs that action. Everything runs on our own models,
+on a CPU, with no paid API.
+
+```
+ mic ─► ffmpeg denoise ─► speech model for the chosen language (Whisper, CTranslate2 int8, CPU)
+        (band-pass, FFT     kn: our LoRA fine-tune  ·  te / hi: language-adapted Whisper  ·  en: stock
+         denoise, level)                     │  native script, e.g. "చార్మినార్ నుంచి కూకట్పల్లికి ఒక క్యాబ్ బుక్ చేయండి"
+                                             ▼
+                      romanize ─► "charminar nunchi kukatpalliki oka cab book cheyandi"
+                                             ▼
+             our intent + slot model (MuRIL, ONNX 4-bit, ~40 ms)  ─►  BOOK_RIDE {from: Charminar, to: Kukatpally,
+                                             │                                   vehicle: cab}  confidence 0.97
+                      value normalisation (places by sound, dates, numbers)
+                                             ▼
+      multi-turn dialog: ask for missing details · confirm anything that costs money · "no, X to Y" corrects
+                                             ▼
+      action executor: metro/bus ticket (fare + QR) · auto/cab/bike · food delivery (live status)
+                       · reminder (browser notification) · directions (Google Maps) · status / cancel by voice
+                                             ▼
+                              spoken reply in the user's language  +  SQLite history
+```
+
+## What is ours, and what is simulated
+| Part | Status |
+|---|---|
+| Speech recognition | **Kannada: our model.** `vasista22/whisper-kannada-small` LoRA fine-tuned on AI4Bharat IndicVoices with on-the-fly street noise (traffic, crowd babble, phone mic, MP3). On held-out IndicVoices speech, character errors fell from 62% to 30% on clean audio and from 81% to 40% on noisy audio. **Telugu, Hindi:** language-adapted Whisper-small (`vasista22`), with the same noise fine-tune on Google FLEURS. **English:** stock Whisper-small. The user picks the language in the app; "Auto" guesses it and falls back to the conversation's language |
+| Noise handling | ffmpeg band-pass, FFT denoise and loudness normalisation before recognition; noise-augmented training; energy-based endpointing in the browser |
+| Understanding | **Our model.** MuRIL (`google/muril-base-cased`) fine-tuned as a joint intent classifier and word-level slot tagger on 55k synthetic Kanglish/Hinglish/Tenglish/English utterances, with speech-recognition-style noise. On held-out sentence patterns, places and dishes: 91.9% intent accuracy, 86% of utterances with every slot right. Served as 4-bit ONNX, about 40 ms per turn |
+| Native script | Recognisers write native script; the app converts it to everyday Roman spelling before understanding (84.5% vs 61.3% intent accuracy on native-script input in our test) |
+| Confidence | Calibrated intent probability (temperature scaling) × slot confidence × speech-recogniser certainty. Calibration (ECE, reliability table) is reported by `eval/eval.py` |
+| Safety | Money actions always need a yes; a clear "no" word always cancels; an unsure "yes" asks again; "no, Charminar to Kukatpally" is treated as a correction |
+| Reminders, directions | **Real** device actions |
+| Ticket / ride / delivery | Self-contained **demo services** that behave like real ones: IDs, fares, QR tickets, status changes over time, voice status checks and cancellation. Replace the handlers in `executor.py` with real partner APIs (ONDC, Namma Yatri, metro ticketing) |
+
+## Run it locally (Windows)
+Needs **Python 3.10+**, **Node.js 18+** and **ffmpeg** (recommended, for denoising).
+
+1. **Models.** Put them in `backend/models/` (they are not in git: see *Deployment* for the model repository), or
+   train them with the notebooks below. `python deploy/models.py download --repo <hf-user>/voxnova-models` fetches them.
+2. **Backend**
+   ```bat
+   cd backend
+   python -m venv venv
+   venv\Scripts\activate
+   pip install -r requirements.txt
+   copy .env.example .env
+   uvicorn app.main:app --reload
+   ```
+   Health and configuration: http://127.0.0.1:8000/api/health · API docs: http://127.0.0.1:8000/docs
+3. **Frontend**
+   ```bat
+   cd frontend
+   npm install
+   npm run dev
+   ```
+   Open http://localhost:5173 in Chrome or Edge, allow the microphone, pick your language and speak.
+
+Speech recognition runs on the CPU: about 3–4 s per sentence on a laptop that is plugged in. Battery-saver modes
+can make it 3–4× slower.
+
+## Using it
+- **Assistant:** tap the mic and speak. Recording stops when you pause. The assistant replies out loud in your
+  language, asks for anything missing, and waits for "haan / houdu / avunu / yes" (or a tap) before anything that
+  costs money.
+- **Bookings:** every executed ticket, ride, order and reminder, with live status.
+- **Test Set:** record and label clips for the 1-hour evaluation set.
+
+Try: `Majestic inda Whitefield ge naale belige 9 ge metro ticket book maadi, ibbaru jana` ·
+`Charminar nunchi Kukatpally ki cab book cheyyandi` · `Bhaiya Banjara Hills se Hitech City ke liye auto book karo` ·
+`rendu masala dosa oka coffee order cheyyi` · `Mera order kahan hai?` · `adu cancel maadi`
+
+## Tests
+```bat
+cd backend
+venv\Scripts\activate
+pip install pytest
+python -m pytest -q
+```
+96 tests: slot value normalisation (places by spelling and sound, numbers, dates and times in kn/hi/te/en),
+language detection, the yes/no safety rules and corrections, the dialog flow, the action executor, confidence
+scoring, audio reading and the evaluation metrics. They never call a network service or download a model.
+
+## Training (Kaggle GPU)
+`training/kaggle_run.py` pushes a notebook to Kaggle, waits for it and installs the result into `backend/models`
+(needs the Kaggle CLI signed in once: `kaggle auth login`).
+
+| Model | Notebook | Data | GPU time |
+|---|---|---|---|
+| Understanding | [training/nlu/train_nlu_kaggle.ipynb](training/nlu/train_nlu_kaggle.ipynb) | generated by `training/nlu/generate_data.py` | ~25 min |
+| Kannada speech | [training/finetune_whisper_lora_kaggle.ipynb](training/finetune_whisper_lora_kaggle.ipynb) | AI4Bharat IndicVoices (gated: needs a Kaggle secret `HF_TOKEN`, so start it from the Kaggle website) | ~60 min |
+| Telugu / Hindi speech | `..._kaggle_te.ipynb`, `..._kaggle_hi.ipynb` | Google FLEURS (open) | ~60 min each |
+
+```bat
+backend\venv\Scripts\python training\kaggle_run.py run nlu
+backend\venv\Scripts\python training\kaggle_run.py run whisper-te
+```
+The understanding notebook generates its data, fine-tunes MuRIL, calibrates confidence, checks that the ONNX
+export matches PyTorch, picks the smallest compressed model that keeps accuracy, and reports accuracy on held-out
+sentence patterns, places and dishes. The speech notebooks stream their data, add noise on the fly, LoRA-tune
+Whisper with a hard time cap, report WER/CER before and after, and export CTranslate2 int8. Notebooks are
+generated from `training/build_notebook.py` and `training/nlu/build_notebook.py`; there is also a Colab version.
+
+## Evaluation (the required 1-hour local test set)
+See [eval/README.md](eval/README.md). Short version:
+1. Record ~350 clips (~10 s each, about 1 hour) on the **Test Set** page, across several speakers and real noisy places.
+2. `cd backend && venv\Scripts\activate && python ..\eval\eval.py --asr whisper-base,whisper --oracle`
+3. Present `eval/results/<run>/comparison.md` (stock Whisper vs our models) and each `report.md`: WER/CER, intent
+   accuracy and F1, slot F1, exact-frame accuracy, confidence calibration (ECE), latency, and splits by noise level
+   and language. A commercial recogniser (Sarvam, `--asr sarvam` with `SARVAM_API_KEY`) can be added as a reference
+   point; the app itself does not use it.
+
+## Deployment (Hugging Face Spaces, free)
+One Docker container (`Dockerfile`) builds the web app and serves it together with the API on one HTTPS address,
+which phones need before they allow the microphone. Models are downloaded at build time from a Hugging Face model
+repository, because they are too large for git.
+
+```bat
+backend\venv\Scripts\hf auth login
+backend\venv\Scripts\python deploy\publish.py
+```
+`publish.py` uploads the models to `<you>/voxnova-models`, creates the Space `<you>/bhasha-ai` (Docker SDK), sets its
+`MODEL_REPO` variable and uploads the app. The build takes about 10 minutes; the app is then at
+`https://<you>-bhasha-ai.hf.space`. After code changes: `python deploy\publish.py --skip-models`.
+The free tier has 2 CPU cores and sleeps after 48 hours without visitors, so the first visit afterwards takes a
+minute or two.
+
+## API
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/voice` | multipart `file`, `session_id`, `language` (`auto`/`kn`/`te`/`hi`/`en`) → one dialog turn from audio |
+| POST | `/api/text` | `{text, session_id}` → one dialog turn from text |
+| POST | `/api/confirm` | `{session_id, accept}` → run or drop the pending action |
+| POST | `/api/session/reset` | `{session_id}` |
+| GET | `/api/bookings`, `/api/bookings/{id}` | executed actions with live status |
+| GET | `/api/history` | every understood turn |
+| POST | `/api/dataset` | save a labelled test clip to `eval/data` |
+| GET | `/api/health` | which models are loaded |
+
+Every turn returns the transcript, recogniser and language, intent, dialog act, slots, a confidence score with its
+breakdown, the status (`needs_info`, `awaiting_confirmation`, `executed`, ...), the reply and any action result.
+
+## Credits and licences
+OpenAI Whisper (MIT) · vasista22 Whisper Kannada/Telugu/Hindi models (Apache-2.0) · AI4Bharat IndicVoices (CC-BY-4.0) ·
+Google FLEURS (CC-BY-4.0) · Google MuRIL (Apache-2.0) · faster-whisper / CTranslate2 (MIT) · ONNX Runtime (MIT) ·
+Hugging Face transformers, peft, datasets, tokenizers (Apache-2.0) · audiomentations (MIT) · indic-transliteration (MIT) ·
+FFmpeg (LGPL/GPL) · FastAPI, React, Vite, segno, lucide (MIT/BSD/ISC). Optional reference baseline: Sarvam AI speech API.
