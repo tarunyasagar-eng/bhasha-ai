@@ -10,7 +10,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from app import executor, nlu
+import datetime
+
+from app import executor, lexicon, nlu, nlu_local
 from app.main import _combined_confidence
 
 
@@ -179,3 +181,34 @@ def test_misheard_telugu_cab_request_is_a_ride_not_navigation():
     f = nlu_local.understand("హింసాబాద్\u200c నుంచి కూకట్\u200cపల్లికి క్యాబ్\u200cబుక్\u200c చేయి", None, datetime(2026, 12, 20, 9))
     assert f["intent"] == "BOOK_RIDE"
     assert (f["slots"]["from_location"], f["slots"]["to_location"]) == ("Shamshabad", "Kukatpally")
+
+
+# -- mishearings from the recorded test set (Dec 2026) -------------------------------------------------------------
+@pytest.mark.parametrize("heard,place", [
+    ("Mejestigeyulu", "Majestic"),        # "Majestic ge ondu" glued into one word
+    ("Marataliyondu", "Marathahalli"),    # "Marathahalli ge ondu"
+    ("Mainistikge", "Majestic"),
+    ("Erbalge", "Hebbal"),                # the h is often dropped
+    ("Malleshvarange", "Malleshwaram"),
+])
+def test_glued_and_misheard_places(heard, place):
+    assert lexicon.place(heard) == place
+
+
+@pytest.mark.parametrize("word", ["office", "bus stand", "masala dosa", "college", "Ganesh Nagar", "Rama Nagar",
+                                  "Ivan", "Honga", "Marning Gantege", "Kirimandara", "Hospital", "Sai Colony"])
+def test_ordinary_words_do_not_become_known_places(word):
+    assert lexicon.place(word) not in lexicon._KNOWN or lexicon.place(word).lower() == word.lower()
+
+
+def test_glued_command_words_are_split():
+    assert [lexicon.romanize(w) for w in lexicon.clean_words("ondu bastiket beku")][1] == "bus"
+    assert lexicon.clean_words("ಎರಡು ಬಿಸಿ ಬಿಲ್ಯಾಬಾತ್ ಆರ್ಡ್ರಮದಿ")[-2:] == ["order", "madi"]
+    assert lexicon.clean_words("checkmate") == ["checkmate"]
+
+
+def test_we_are_three_people_keeps_the_number():
+    now = datetime.datetime(2026, 12, 20, 10, 0)
+    f = nlu_local.understand("naavu mooru jana iddivi", {"intent": "BOOK_TRANSIT_TICKET", "stage": "collecting",
+                                                          "slots": {}}, now, "kn")
+    assert f["dialog_act"] == "provide_info" and f["slots"]["passengers"] == 3

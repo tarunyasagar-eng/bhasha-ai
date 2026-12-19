@@ -127,7 +127,8 @@ def build_slots(sp, intent, now, native_sp=None):
         elif k == "TO":
             s["to_location"] = (nv != v and lexicon.known_place(nv)) or lexicon.place(v)
         elif k == "PAX":
-            s["passengers"] = lexicon.number(v)
+            # A later span can hold the number when the model also marks "naavu" (we) as part of the count.
+            s["passengers"] = lexicon.number(v) or s.get("passengers")
         elif k == "MODE":
             s["transit_mode"] = lexicon.mode(v)
         elif k == "VEHICLE":

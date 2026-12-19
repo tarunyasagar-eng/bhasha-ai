@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import {
   AudioLines, ExternalLink, Mic, Square, Upload, History, Ticket, Bus, Car, ShoppingBag, Bell, MapPin, Search,
-  XCircle, Check, X, Volume2, VolumeX, Send, RotateCcw, Database, Sparkles, Activity, Headphones
+  XCircle, Check, X, Volume2, VolumeX, Send, RotateCcw, Database, Sparkles, Activity, Headphones, Play, Settings
 } from 'lucide-react';
 
 // Set VITE_API_URL when hosting (e.g. https://voxnova-api.onrender.com); defaults to the local backend.
@@ -16,7 +16,8 @@ const SAMPLES = [
   'Mera order kahan hai?',
 ];
 const INTENTS = ['BOOK_TRANSIT_TICKET', 'BOOK_RIDE', 'ORDER_DELIVERY', 'SET_REMINDER', 'NAVIGATE', 'CHECK_STATUS', 'CANCEL_BOOKING', 'UNKNOWN'];
-const ICONS = { transit_ticket: Ticket, ride: Car, delivery_order: ShoppingBag, reminder: Bell, navigation: MapPin, status: Search, cancellation: XCircle };
+const ICONS = { transit_ticket: Ticket, ride: Car, delivery_order: ShoppingBag, reminder: Bell, navigation: MapPin, status: Search, cancellation: XCircle,
+  shopping: ShoppingBag, movie: Ticket, message: Send, media: Play, device: Settings };
 
 /* ------------------------------------------------------------ helpers */
 
@@ -101,7 +102,7 @@ function ResultCard({ r }) {
     return r.booking ? <ResultCard r={r.booking} /> : <div className="rcard"><I size={18} /> {r.message}</div>;
   }
   return <div className={`rcard ${r.status === 'cancelled' ? 'dim' : ''}`}>
-    <div className="rcard-head"><I size={18} /><b>{r.id}</b><span className={`badge s-${r.status}`}>{r.status.replaceAll('_', ' ')}</span></div>
+    <div className="rcard-head"><I size={18} /><b>{r.id}</b><span className={`badge s-${r.status}`}>{(r.status || 'ready').replaceAll('_', ' ')}</span></div>
     {r.kind === 'transit_ticket' && <div className="ticket">
       <div><div className="route">{r.from} <span>→</span> {r.to}</div>
         <p>{r.mode.toUpperCase()} · {r.passengers} passenger(s) · {r.distance_km} km</p>
@@ -118,6 +119,13 @@ function ResultCard({ r }) {
     {r.kind === 'reminder' && <><div className="route">{r.text}</div><p>{fmtTime(r.remind_at)}</p></>}
     {r.kind === 'navigation' && <><div className="route">{r.from ? `${r.from} → ` : ''}{r.to}</div>
       {!r.handoff && <a className="secondary" href={r.maps_url} target="_blank" rel="noreferrer"><MapPin size={14} /> Open in Google Maps</a>}</>}
+    {r.kind === 'shopping' && <>{(r.slots.items || []).map((it, i) => <div key={i} className="route">{it.name}</div>)}
+      {r.slots.app && <p className="muted">on {r.slots.app}</p>}</>}
+    {r.kind === 'movie' && <div className="route">{r.slots.movie}</div>}
+    {r.kind === 'message' && <><div className="route">To {r.slots.contact || '…'}</div><p>“{r.slots.message_text}”</p></>}
+    {r.kind === 'media' && <div className="route">{r.slots.media_query || 'songs'}</div>}
+    {r.kind === 'device' && <><div className="route">{[r.slots.device_action, r.slots.setting || r.slots.app].filter(Boolean).join(' ')}</div>
+      <p className="muted">Windows controls run in the BHASHA desktop app.</p></>}
     {r.handoff?.length > 0 && <div className="handoff">
       <small>Continue in the real app (you confirm there)</small>
       <div className="handoff-btns">{r.handoff.map(l => <a key={l.url} className={l.primary ? 'primary' : 'secondary'}

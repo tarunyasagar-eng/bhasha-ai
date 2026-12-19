@@ -88,6 +88,64 @@ def _strip_suffix(word: str) -> str:
     return word
 
 
+# Speech recognition glues the case marker and the next word onto a name: "Majestic ge ondu" -> "Mejestigeyulu",
+# "Marathahalli ge ondu" -> "Marataliyondu". Tried longest first, at most twice, only to find a place we know.
+GLUED_TAILS = sorted(["geyondu", "geyulu", "geondu", "yondu", "ondu", "yulu", "yinda", "inda", "ninda", "nindha",
+                      "kendu", "kke", "ige", "ge", "ki", "ku", "se", "tak", "nunchi", "nundi", "ko"], key=len, reverse=True)
+_VOWELS = str.maketrans("aeiou", "aaaaa")
+
+
+def _sound_match(key: str) -> str | None:
+    """A known place that sounds like `key`, tolerant to vowel changes ("mejesti" ~ Majestic), with a clear margin
+    over the next place so near-ties (Hinsabad: Hyderabad vs Shamshabad) are not guessed."""
+    pk = _phon(key).translate(_VOWELS)
+    if len(pk) < 5:
+        return None
+    scored = []
+    for k, v in _PHON.items():
+        kk = k.translate(_VOWELS)
+        if kk[:1] != pk[:1] and not (pk[:1] == "a" and kk[:1] in "h"):   # first sound must agree (h is often dropped)
+            continue
+        r = difflib.SequenceMatcher(None, pk, kk).ratio()
+        if len(pk) >= 6 and kk.startswith(pk[:-1]) and len(pk) >= 0.7 * len(kk):
+            r = max(r, 0.9)                                   # a clipped ending: "Mejesti(c)"
+        scored.append((r, v))
+    if not scored:
+        return None
+    scored.sort(reverse=True)
+    best = scored[0]
+    runner = next((x for x in scored[1:] if x[1] != best[1]), (0, None))
+    return best[1] if best[0] >= 0.86 and best[0] - runner[0] >= 0.08 else None
+
+
+def _phon_best(key: str) -> str | None:
+    """Close by sound, and clearly closer to one place than to any other (so "Hinsabad" doesn't become Hyderabad)."""
+    pk = _phon(key)
+    if pk in _PHON:
+        return _PHON[pk]
+    scored = sorted(((difflib.SequenceMatcher(None, pk, k).ratio(), k) for k in _PHON), reverse=True)[:2]
+    if len(pk) >= 5 and scored and scored[0][0] >= 0.80 and (
+            len(scored) < 2 or scored[0][0] - scored[1][0] >= 0.1 or _PHON[scored[0][1]] == _PHON[scored[1][1]]):
+        return _PHON[scored[0][1]]
+    return None
+
+
+def _known_from_glued(raw: str) -> str | None:
+    word = raw.lower().replace(" ", "")
+    for _ in range(2):
+        for tail in GLUED_TAILS:
+            if word.endswith(tail) and len(word) - len(tail) >= 4:
+                stem = word[: -len(tail)]
+                hit = _CANON.get(stem) or _phon_best(stem) or _sound_match(stem)
+                if hit:
+                    return hit
+                word = stem
+                break
+        else:
+            break
+    return _sound_match(raw.lower().replace(" ", ""))
+
+
 def known_place(text: str) -> str | None:
     """The canonical name if `text` matches a place we know (exactly, by spelling or by sound), else None."""
     p = place(text)
@@ -110,11 +168,13 @@ def place(text: str) -> str | None:
     pk = _phon(key)
     if pk in _PHON:
         return _PHON[pk]
-    # Close by sound, and clearly closer to one place than to any other (so "Hinsabad" doesn't become Hyderabad).
-    scored = sorted(((difflib.SequenceMatcher(None, pk, k).ratio(), k) for k in _PHON), reverse=True)[:2]
-    if len(pk) >= 5 and scored and scored[0][0] >= 0.80 and (
-            len(scored) < 2 or scored[0][0] - scored[1][0] >= 0.1 or _PHON[scored[0][1]] == _PHON[scored[1][1]]):
-        return _PHON[scored[0][1]]
+    hit = _phon_best(key)
+    if hit:
+        return hit
+    if raw.isascii():
+        glued = _known_from_glued(raw)
+        if glued:
+            return glued
     return " ".join(w[:1].upper() + w[1:] if w.isascii() else w for w in raw.split())
 
 
@@ -326,15 +386,22 @@ def detect_lang(words: list[str], hint: str | None = None) -> str:
 
 
 _LOAN_ROOTS = {"cab", "book", "booking", "ticket", "auto", "bike", "taxi", "order", "metro", "bus"}
-_JOINED_LATIN = re.compile(r"^(cab|auto|bike|taxi|ticket|metro|bus)(book|booking|bukk?)$", re.I)
+# "order maadi" heard as one word: "ardramadi", "ordermaadi", "orderkaro".
+_JOINED_VERB = re.compile(r"^(order|ordar|ardar|ardra|ardr|book|buk|cancel|kyansal|chek|check)"
+                          r"(maadi|madi|mari|modi|maadu|madu|mudi|karo|kardo|chey|cheyi|cheyyi|cheyandi)$", re.I)
+_JOINED_LATIN = re.compile(r"^(cab|kyab|auto|bike|taxi|ticket|metro|bus|bas)(book|booking|bukk?|tiket|ticket|tikets|tickets)$", re.I)
 
 
 def _split_joined(word: str) -> list[str]:
     """Speech models glue English loanwords together: Telugu "క్యాబ్‌బుక్‌" (cab+ZWNJ+book), Roman "cabbook".
     Split only when the parts are known loanwords, so names written with the same joiner ("కూకట్‌పల్లి") stay whole."""
-    m = _JOINED_LATIN.match(word)
+    m = _JOINED_LATIN.match(word) or _JOINED_VERB.match(word)
     if m:
-        return [m.group(1), m.group(2)]
+        return [LOANWORDS.get(m.group(1).lower(), m.group(1)), m.group(2)]
+    if _has_native(word) and "\u200c" not in word:           # "ಬಸ್ಟಿಕೆಟ್" -> bastiket -> bus ticket
+        m = _JOINED_LATIN.match(romanize(word)) or _JOINED_VERB.match(romanize(word))
+        if m:
+            return [LOANWORDS.get(m.group(1).lower(), m.group(1)), m.group(2)]
     parts = [p for p in word.split("\u200c") if p]
     if len(parts) > 1 and _has_native(word):
         roman = [romanize(p) for p in parts]
@@ -359,6 +426,7 @@ def clean_words(text: str) -> list[str]:
 YES_WORDS = {
     # en
     "yes", "yeah", "yep", "yup", "ya", "ok", "okay", "okk", "sure", "confirm", "confirmed", "correct", "right",
+    "kanfarm", "kanfarmari", "kanfarmu", "konfarm", "kanfirm",
     "proceed", "done", "fine", "go",
     # kn
     "houdu", "haudu", "howdu", "hudu", "hau", "sari", "sariyagide", "aaythu", "aytu", "aagli", "ಹೌದು", "ಸರಿ", "ಆಯ್ತು",
@@ -399,6 +467,8 @@ def yes_no(words: list[str]) -> str | None:
 _SCRIPT_OF = {"kn": "kannada", "te": "telugu", "hi": "devanagari"}
 LOANWORDS = {
     "kyab": "cab", "kyaab": "cab", "kab": "cab", "buk": "book", "bukk": "book", "tiket": "ticket", "tikat": "ticket",
+    "ardr": "order", "ardra": "order", "odar": "order", "kanfarm": "confirm", "kanfarmu": "confirm", "konfarm": "confirm",
+    "kanfirm": "confirm", "pyaket": "packet", "rimaindar": "reminder", "remaindar": "reminder", "maindar": "reminder",
     "tikkettu": "ticket", "tiketu": "ticket", "metro": "metro", "metro": "metro", "mettro": "metro", "oto": "auto",
     "ato": "auto", "atto": "auto", "aato": "auto", "ordar": "order", "ardar": "order", "ordaru": "order", "kyansal": "cancel",
     "kensal": "cancel", "kainsal": "cancel", "kyansil": "cancel", "stetas": "status", "stetus": "status", "steshan": "station",

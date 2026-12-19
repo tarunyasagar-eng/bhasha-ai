@@ -166,7 +166,9 @@ def cancel_booking(s):
 def _handoff_only(kind):
     """New request types: the web app opens the real app pre-filled; the desktop app carries them out."""
     def run(s):
-        r = {"kind": kind, "slots": {k: v for k, v in s.items() if v not in (None, [], "")}}
+        r = {"id": _id({"shopping": "SHOP", "movie": "MOV", "message": "MSG", "media": "PLAY", "device": "DEV"}[kind]),
+             "kind": kind, "status": "ready", "created_at": _now().isoformat(),
+             "slots": {k: v for k, v in s.items() if v not in (None, [], "")}}
         r["handoff"] = handoff.links({"shopping": "SHOP_ONLINE", "movie": "BOOK_MOVIE", "message": "SEND_MESSAGE",
                                       "media": "PLAY_MEDIA", "device": "DEVICE_CONTROL"}[kind], s, r)
         return r
