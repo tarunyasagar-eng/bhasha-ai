@@ -34,3 +34,4 @@ backend/models_rejected/
 # Test-set recordings are personal voice data: they live in a private HF dataset, never in git
 eval/data/
 backend/uploads/
+build/
