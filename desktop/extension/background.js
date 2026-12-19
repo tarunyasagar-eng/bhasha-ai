@@ -33,11 +33,13 @@ chrome.runtime.onStartup.addListener(connect);
 chrome.runtime.onInstalled.addListener(connect);
 connect();
 
-const FIRST_STAGE = { order_food: 'search', book_ride: 'products', open_orders: 'orders' };
+const FIRST_STAGE = { order_food: 'search', book_ride: 'products', open_orders: 'orders', order_groceries: 'search:0',
+                      bus_search: 'results', train_search: 'search' };
+const SCRIPT = { blinkit: 'grocery.js', zepto: 'grocery.js' };   // site -> script file (default: <site>.js)
 
 async function startTask(id, task) {
   send({ type: 'progress', id, message: 'opening ' + task.site });
-  const stage = FIRST_STAGE[task.action];
+  const stage = task.stage || FIRST_STAGE[task.action];
   // Chrome can be running with no window open (background apps): then open one instead of a tab.
   const wins = await chrome.windows.getAll({ windowTypes: ['normal'] });
   let tab;
@@ -63,7 +65,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   if (!job.stage) return;                              // in-page navigation while a stage is still running
   const stage = job.stage; job.stage = null;          // the content script sets the next stage if it navigates
   try {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['common.js', `${job.task.site}.js`] });
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['common.js', SCRIPT[job.task.site] || `${job.task.site}.js`] });
     await chrome.tabs.sendMessage(tabId, { bhasha: 'run', id: job.id, task: job.task, stage });
   } catch (e) {
     running.delete(tabId);

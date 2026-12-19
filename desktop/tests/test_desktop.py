@@ -56,6 +56,49 @@ def test_navigate_and_transit_open_maps_routes():
     assert tr["site"] == "maps" and "travelmode=transit" in tr["url"] and tr["note"] == "no_ticket_site"
 
 
+def test_named_app_wins_and_its_name_is_not_an_item():
+    t = planner.plan("ORDER_DELIVERY", {"items": [{"name": "zomato", "quantity": 1}, {"name": "biryani", "quantity": 2}]},
+                     text="zomato lo biryani order cheyi")
+    assert t["site"] == "zomato" and t["items"] == [{"name": "biryani", "quantity": 2}] and t["stage"] == "list:0"
+    assert t["url"].endswith("/delivery/dish-biryani")
+    t = planner.plan("ORDER_DELIVERY", {"items": [{"name": "filter coffee", "quantity": 1}]}, text="జొమాటో filter coffee")
+    assert t["site"] == "zomato" and t["fallbacks"][0].endswith("dish-coffee")   # dish page may not exist
+
+
+def test_groceries_go_to_blinkit_by_default_and_zepto_when_named():
+    t = planner.plan("ORDER_DELIVERY", {"items": [{"name": "doodh", "quantity": 2}, {"name": "bread", "quantity": 1}]},
+                     text="2 litre doodh aur bread")
+    assert t["site"] == "blinkit" and t["action"] == "order_groceries"
+    assert [i["query"] for i in t["items"]] == ["milk", "bread"] and t["url"] == "https://blinkit.com/s/?q=milk"
+    t = planner.plan("ORDER_DELIVERY", {"items": [{"name": "zepto", "quantity": 1}, {"name": "motte", "quantity": 1}]},
+                     text="zepto inda motte order maadi")
+    assert t["site"] == "zepto" and t["items"][0]["query"] == "eggs"
+    # mixed food + grocery without a named app stays on Swiggy (restaurant order)
+    assert planner.plan("ORDER_DELIVERY", {"items": [{"name": "masala dosa", "quantity": 1},
+                                                     {"name": "milk", "quantity": 1}]})["site"] == "swiggy"
+
+
+def test_intercity_bus_goes_to_redbus_and_train_to_irctc():
+    b = planner.plan("BOOK_TRANSIT_TICKET", {"from_location": "Hyderabad", "to_location": "Bangalore",
+                                             "transit_mode": "bus", "travel_datetime": "2026-12-25T21:00"})
+    assert b["site"] == "redbus" and "/bus-tickets/hyderabad-to-bangalore?" in b["url"] and "doj=25-Dec-2026" in b["url"]
+    assert b["hour"] == 21
+    tr = planner.plan("BOOK_TRANSIT_TICKET", {"from_location": "Vijayawada", "to_location": "Hyderabad",
+                                              "transit_mode": "train", "travel_datetime": "2026-12-24T09:00"})
+    assert tr["site"] == "irctc" and (tr["from_code"], tr["to_code"], tr["date"]) == ("BZA", "SC", [24, 12, 2026])
+    # the train word alone (no mode slot) is enough
+    assert planner.plan("BOOK_TRANSIT_TICKET", {"from_location": "Chennai", "to_location": "Bengaluru"},
+                        text="chennai se bengaluru train")["site"] == "irctc"
+
+
+def test_final_buttons_are_never_ordinary_steps():
+    for site, final, ordinary in [("zomato", "Place Order", "Continue"), ("zomato", "Pay ₹140", "Add to order - ₹70"),
+                                  ("blinkit", "Proceed To Pay", "Login to Proceed"), ("zepto", "Click to Pay ₹150", "ADD"),
+                                  ("redbus", "Proceed to book", "View seats"), ("irctc", "Book Now", "Search Trains")]:
+        assert planner.is_final_button(site, final), (site, final)
+        assert not planner.is_final_button(site, ordinary), (site, ordinary)
+
+
 def test_reminder_is_a_windows_task_with_calendar_option():
     t = planner.plan("SET_REMINDER", {"reminder_text": "call amma", "reminder_datetime": "2027-01-02T18:00:00"})
     assert t["kind"] == "windows" and t["text"] == "call amma" and t["at"] == "2027-01-02T18:00"

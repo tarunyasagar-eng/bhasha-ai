@@ -56,7 +56,11 @@ HOTKEY = os.getenv("BHASHA_HOTKEY", "ctrl+alt+b")   # Ctrl+Alt+Space is taken by
 LANGS = [("Auto", "auto"), ("తెలుగు", "te"), ("हिन्दी", "hi"), ("ಕನ್ನಡ", "kn"), ("English", "en")]
 DONE_KEYS = {"final_step": None, "page_open": "page_open", "sign_in": "sign_in", "address": "address",
              "cart_has_other_restaurant": "cart_has_other_restaurant", "vehicle_unavailable": "vehicle_unavailable",
-             "no_match": "no_match", "no_results": "no_match", "orders_open": "orders_open", "cancel_here": "cancel_here"}
+             "no_match": "no_match", "no_results": "no_match", "orders_open": "orders_open", "cancel_here": "cancel_here",
+             "site_message": "site_message", "form_partly_filled": "form_partly_filled"}
+SITE_NAMES = {"swiggy": "Swiggy", "zomato": "Zomato", "blinkit": "Blinkit", "zepto": "Zepto", "uber": "Uber",
+              "redbus": "redBus", "irctc": "IRCTC", "maps": "Google Maps"}
+CHECKED_SITES = {"swiggy", "zomato", "blinkit", "zepto", "uber"}      # sites with a pay/book button to verify on screen
 TEAL, INK, MUTED, BG = "#0d9488", "#0f172a", "#64748b", "#f8fafc"
 
 
@@ -86,6 +90,7 @@ class App:
         cfg = load_settings()
         self.lang = cfg.get("lang", "auto")                 # remembered: Auto can confuse Telugu and Hindi
         self.mode = cfg.get("mode", os.getenv("BHASHA_MODE", "server"))
+        planner.CITY = cfg.get("city", os.getenv("BHASHA_CITY", "hyderabad"))   # Zomato's dish pages are per city
         self.pending_task: dict | None = None
         self.reply_lang = "en"
         self.busy = False
@@ -368,7 +373,8 @@ class App:
             # The assistant acts in the real app now; the user's final click there is the confirmation.
             requests.post(f"{self.api}/api/session/reset", json={"session_id": self.session}, timeout=5)
             self.session = "desk-" + uuid.uuid4().hex[:8]
-            self.act(planner.plan(intent, slots, self.last_site))
+            said = " ".join(x for x in (r.get("transcript"), r.get("romanized")) if x)
+            self.act(planner.plan(intent, slots, self.last_site, said))
             return
         # Ask for what's missing / didn't understand: the backend's reply is already in the user's language.
         self._speak(r.get("reply") or "", english_prompt(r))
@@ -383,6 +389,7 @@ class App:
         if kind == "windows":
             return self._offer_reminder(task)
         self.last_site = task["site"] if task["site"] in ("swiggy", "uber") else self.last_site
+        task = {**task, "site_name": SITE_NAMES.get(task["site"], task["site"])}
         if task.get("note"):
             self._say(task["note"])
         if not self.bridge.connected:
@@ -405,7 +412,7 @@ class App:
             self.root.after(ms, winctl.raise_chrome)
         self.tasks[tid] = task
         if not task.get("note"):
-            self._say("opening", site=task["site"])
+            self._say("opening", site=task.get("site_name") or task["site"])
         self.log(f"→ {task['site']}: {task.get('summary', '')}")
 
     def _on_bridge(self, m: dict):
@@ -429,17 +436,27 @@ class App:
             self.log(f"   done: {m.get('status')} / {msg}")
             if task.get("note") and msg == "page_open":
                 return                       # already explained why it's a Maps route
-            if task.get("site") in ("swiggy", "uber") and m.get("status") in ("ready", "needs_user"):
-                self._screen_check(task["site"], msg == "final_step", m.get("focus"))
+            site, name = task.get("site", ""), task.get("site_name") or SITE_NAMES.get(task.get("site", ""), "")
+            if site in CHECKED_SITES and m.get("status") in ("ready", "needs_user"):
+                self._screen_check(name, msg == "final_step", m.get("focus"))
+            if detail.get("missing"):
+                self._say("missing_items", site=name, what=", ".join(detail["missing"]))
             if msg == "final_step":
-                if task.get("site") == "swiggy":
-                    total = f" ({detail.get('total')})" if detail.get("total") else ""
+                total = f" ({detail.get('total')})" if detail.get("total") else ""
+                if site == "swiggy":
                     return self._say("ready_food", total=total)
-                fare = f" ({detail.get('fare')})" if detail.get("fare") else ""
-                return self._say("ready_ride", option=detail.get("option") or "The ride", fare=fare)
+                if site == "uber":
+                    fare = f" ({detail.get('fare')})" if detail.get("fare") else ""
+                    return self._say("ready_ride", option=detail.get("option") or "The ride", fare=fare)
+                return self._say("ready_cart", site=name, total=total)
+            if msg == "bus_list":
+                return self._say("ready_bus", count=detail.get("count", ""), bus=detail.get("bus") or "a bus",
+                                 time=detail.get("time", ""), fare=detail.get("fare", ""))
+            if msg == "train_list":
+                return self._say("ready_train", count=detail.get("count", ""))
             key = DONE_KEYS.get(msg) or ("failed" if m.get("status") == "failed" else "handed_over")
             what = m.get("detail") if isinstance(m.get("detail"), str) else ""
-            self._say(key, site=task.get("site", ""), what=what)
+            self._say(key, site=task.get("site_name") or task.get("site", ""), what=what)
 
     def _pending_timeout(self):
         if self.pending_task:                       # Chrome started but the extension never connected

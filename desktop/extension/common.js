@@ -39,6 +39,7 @@ if (!window.__bhasha) {
   // Point at the final button and leave it to the user.
   function handOver(el, label) {
     document.getElementById('bhasha-hint')?.remove();
+    el = el.closest('button, [role=button], a') || el;      // outline the whole button, not the text inside it
     el.scrollIntoView({ block: 'center' });
     el.style.outline = '4px solid #0d9488';
     el.style.outlineOffset = '3px';
@@ -69,6 +70,40 @@ if (!window.__bhasha) {
     setTimeout(() => b.remove(), 12000);
   }
 
+  // Name matching shared by the shop scripts: exact > contains > share of words. Returns null below `min`.
+  const norm = t => (t || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  function score(want, have) {
+    want = norm(want); have = norm(have);
+    if (!want || !have) return 0;
+    if (have === want) return 100;
+    if (have.includes(want)) return 80 - Math.min(30, (have.length - want.length) / 10);
+    const words = want.split(' ').filter(w => w.length > 1);
+    return words.length ? words.filter(w => have.includes(w)).length / words.length * 50 : 0;
+  }
+  function best(want, list, nameOf, min = 40) {
+    let top = null, topScore = 0;
+    for (const el of list) { const sc = score(want, nameOf(el)); if (sc > topScore) { top = el; topScore = sc; } }
+    return topScore >= min ? top : null;
+  }
+  // Visible element whose own text matches (sites often use plain divs and spans as buttons). Returns the innermost
+  // match: a click there bubbles up to every handler (Zomato puts onClick on a <span> inside its <button>).
+  function byText(re, maxLen = 60, root = document) {
+    const els = [...root.querySelectorAll('button, [role=button], a, div, span, p')].filter(e => {
+      const t = (e.innerText || '').trim();
+      return t && t.length <= maxLen && re.test(t) && visible(e);
+    });
+    const inner = els.filter(e => !els.some(o => o !== e && e.contains(o)));
+    const el = inner[inner.length - 1];
+    return el || null;
+  }
+  // Walk up from `el` until `test(node)` (at most `levels` steps).
+  function up(el, test, levels = 8) {
+    for (let n = el, i = 0; n && i <= levels; n = n.parentElement, i++) if (test(n)) return n;
+    return null;
+  }
+  const money = t => ((t || '').match(/₹\s?[\d,]+(\.\d+)?/) || [])[0] || null;
+
   window.__bhasha = { sleep, visible, onTop, waitFor, text, buttons, findButton, report, finish, nextStage, safeClick, handOver, banner,
+                      norm, score, best, byText, up, money,
                       setCtx: c => { ctx = c; }, get ctx() { return ctx; } };
 }

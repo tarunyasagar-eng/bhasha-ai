@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import sys
 from datetime import datetime
+from urllib.parse import quote, urlencode
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
@@ -23,8 +24,98 @@ UBER_PRODUCTS = {
 # Text of buttons that complete a booking or payment: the extension stops *before* these.
 FINAL_BUTTONS = {
     "swiggy": r"proceed to pay|place order|pay\s*₹|make payment",
+    "zomato": r"place order|proceed to pay|pay\s*₹|make payment|pay now",
+    "blinkit": r"proceed to pay|place order|pay\s*(now|₹)|make payment",
+    "zepto": r"proceed to pay|place order|pay\s*(now|₹)|make payment|click to pay",
     "uber": r"^\s*(request|confirm)\b",
+    "redbus": r"proceed to (book|pay)|book (seat|now)|make payment|pay\s*₹",
+    "irctc": r"book now|make payment|pay\s*(&|and)\s*book|pay\s*₹",
 }
+
+# Apps the user can name, in any script. The first one named wins; otherwise food -> Swiggy, groceries -> Blinkit.
+APP_NAMES = {
+    "zomato": r"zomato|జొమాటో|जोमैटो|ज़ोमैटो|ಜೊಮ್ಯಾಟೊ|ಝೊಮ್ಯಾಟೊ",
+    "swiggy": r"swiggy|స్విగ్గీ|स्विगी|ಸ್ವಿಗ್ಗಿ",
+    "blinkit": r"blinkit|blink\s*it|బ్లింకిట్|ब्लिंकिट|ಬ್ಲಿಂಕಿಟ್",
+    "zepto": r"zepto|జెప్టో|ज़ेप्टो|जेप्टो|ಜೆಪ್ಟೊ",
+}
+FOOD_SITES, GROCERY_SITES = {"swiggy", "zomato"}, {"blinkit", "zepto"}
+
+# Everyday grocery words (English and romanised hi/te/kn) -> what to type in the shop's search box.
+GROCERIES = {
+    "milk": "milk", "doodh": "milk", "dudh": "milk", "paalu": "milk", "palu": "milk", "haalu": "milk", "halu": "milk",
+    "bread": "bread", "eggs": "eggs", "egg": "eggs", "anda": "eggs", "ande": "eggs", "guddu": "eggs",
+    "gudlu": "eggs", "motte": "eggs", "butter": "butter", "makhan": "butter", "curd": "curd", "dahi": "curd",
+    "perugu": "curd", "mosaru": "curd", "paneer": "paneer", "cheese": "cheese", "atta": "atta", "aata": "atta",
+    "rice": "rice", "chawal": "rice", "biyyam": "rice", "akki": "rice", "sugar": "sugar", "cheeni": "sugar",
+    "chini": "sugar", "sakkare": "sugar", "salt": "salt", "namak": "salt", "uppu": "salt", "oil": "cooking oil",
+    "tel": "cooking oil", "nune": "cooking oil", "enne": "cooking oil", "dal": "dal", "pappu": "dal",
+    "bele": "dal", "tea": "tea", "chai": "tea powder", "coffee powder": "coffee powder", "onion": "onion",
+    "onions": "onion", "pyaz": "onion", "pyaaz": "onion", "ullipaya": "onion", "eerulli": "onion",
+    "tomato": "tomato", "tomatoes": "tomato", "tamatar": "tomato", "potato": "potato", "potatoes": "potato",
+    "aloo": "potato", "alu": "potato", "bangaladumpa": "potato", "banana": "banana", "bananas": "banana",
+    "kela": "banana", "arati": "banana", "bale": "banana", "apple": "apple", "apples": "apple", "seb": "apple",
+    "water": "water bottle", "pani": "water bottle", "neellu": "water bottle", "biscuits": "biscuits",
+    "biscuit": "biscuits", "chips": "chips", "maggi": "maggi", "noodles": "noodles", "soap": "soap",
+    "shampoo": "shampoo", "toothpaste": "toothpaste", "detergent": "detergent", "vegetables": "vegetables",
+    "sabzi": "vegetables", "fruits": "fruits", "ghee": "ghee", "coriander": "coriander", "dhaniya": "coriander",
+    "kottimeera": "coriander", "chilli": "green chilli", "mirchi": "green chilli", "lemon": "lemon",
+    "nimbu": "lemon", "ginger": "ginger", "adrak": "ginger", "garlic": "garlic", "lahsun": "garlic",
+}
+UNIT_WORDS = r"\b(\d+(\.\d+)?\s*)?(litres?|liters?|ltr|l|kg|kgs|kilo|grams?|gm|g|packets?|packet|pack|dozen|bottles?)\b"
+
+# redBus city slugs (checked on redbus.in) and IRCTC main station codes, by our canonical place names.
+REDBUS_CITIES = {
+    "Hyderabad": "hyderabad", "Secunderabad": "hyderabad", "Bengaluru": "bangalore", "Bangalore": "bangalore",
+    "Chennai": "chennai", "Mumbai": "mumbai", "Pune": "pune", "Delhi": "delhi", "New Delhi": "delhi",
+    "Vijayawada": "vijayawada", "Visakhapatnam": "visakhapatnam", "Vizag": "visakhapatnam", "Tirupati": "tirupati",
+    "Mysore": "mysore", "Mysuru": "mysore", "Goa": "goa", "Warangal": "warangal", "Guntur": "guntur",
+    "Kurnool": "kurnool", "Nellore": "nellore", "Rajahmundry": "rajahmundry", "Karimnagar": "karimnagar",
+    "Nizamabad": "nizamabad", "Mangalore": "mangalore", "Mangaluru": "mangalore", "Hubli": "hubli",
+    "Coimbatore": "coimbatore", "Madurai": "madurai", "Kochi": "ernakulam", "Ernakulam": "ernakulam",
+    "Pondicherry": "pondicherry", "Ooty": "ooty", "Jaipur": "jaipur", "Kolkata": "kolkata", "Ahmedabad": "ahmedabad",
+}
+IRCTC_STATIONS = {
+    "Hyderabad": "SC", "Secunderabad": "SC", "Bengaluru": "SBC", "Bangalore": "SBC", "Chennai": "MAS",
+    "Mumbai": "CSMT", "Delhi": "NDLS", "New Delhi": "NDLS", "Vijayawada": "BZA", "Tirupati": "TPTY",
+    "Visakhapatnam": "VSKP", "Vizag": "VSKP", "Pune": "PUNE", "Mysore": "MYS", "Mysuru": "MYS", "Kolkata": "HWH",
+    "Warangal": "WL", "Guntur": "GNT", "Nellore": "NLR", "Kurnool": "KRNT", "Kochi": "ERS", "Ernakulam": "ERS",
+    "Coimbatore": "CBE", "Madurai": "MDU", "Mangalore": "MAQ", "Mangaluru": "MAQ", "Hubli": "UBL",
+    "Ahmedabad": "ADI", "Jaipur": "JP", "Rajahmundry": "RJY", "Kakinada": "COA", "Goa": "MAO",
+}
+CITY = "hyderabad"     # for Zomato's dish pages; the desktop app sets it from the user's settings
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+
+def detect_app(text: str) -> str | None:
+    found = [(m.start(), app) for app, pat in APP_NAMES.items() for m in [re.search(pat, text or "", re.I)] if m]
+    return min(found)[1] if found else None
+
+
+def _strip_apps(name: str) -> str:
+    for pat in APP_NAMES.values():
+        name = re.sub(pat, " ", name, flags=re.I)
+    name = re.sub(r"\b(se|lo|alli|inda|nunchi|nundi|from|on|in|app|mein|me)\b", " ", name, flags=re.I)
+    return re.sub(r"\s+", " ", name).strip()
+
+
+def grocery_term(name: str) -> str | None:
+    """The search term if `name` is a grocery ("2 litre doodh" -> "milk"), else None."""
+    low = re.sub(UNIT_WORDS, " ", name.lower()).strip()
+    if low in GROCERIES:
+        return GROCERIES[low]
+    words = low.split()
+    hits = [GROCERIES[w] for w in words if w in GROCERIES]
+    return hits[0] if hits and len(words) <= 3 else None
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def _date(dt: datetime | None, fmt: str) -> str:
+    d = dt or datetime.now()
+    return f"{d.day:02d}-{MONTHS[d.month - 1]}-{d.year}" if fmt == "redbus" else f"{d.day:02d}/{d.month:02d}/{d.year}"
 
 
 def _transit_mode(slots: dict) -> str:
@@ -39,20 +130,61 @@ def _when(value: str | None) -> datetime | None:
         return None
 
 
-def plan(intent: str, slots: dict, last_site: str | None = None) -> dict:
+def _order(items: list[dict], app: str | None) -> dict:
+    groceries = [grocery_term(i["name"]) for i in items]
+    site = app or ("blinkit" if all(groceries) else "swiggy")
+    summary = ", ".join(f"{i['quantity']} × {i['name']}" for i in items)
+    if site in GROCERY_SITES:
+        # Search for each item in the shop's own words ("doodh" -> "milk"); unknown words are searched as said.
+        items = [{"name": i["name"], "quantity": i["quantity"], "query": g or re.sub(UNIT_WORDS, " ", i["name"]).strip()}
+                 for i, g in zip(items, groceries)]
+        q = items[0]["query"]
+        url = {"blinkit": "https://blinkit.com/s/?q=", "zepto": "https://www.zepto.com/search?query="}[site] + quote(q)
+        return {"kind": "browser", "site": site, "action": "order_groceries", "url": url, "items": items,
+                "final": FINAL_BUTTONS[site], "summary": summary}
+    if site == "zomato":
+        dish = items[0]["name"]
+        slugs = [_slug(dish)] + ([_slug(dish.split()[-1])] if len(dish.split()) > 1 else [])
+        return {"kind": "browser", "site": "zomato", "action": "order_food", "stage": "list:0", "items": items,
+                "final": FINAL_BUTTONS["zomato"],
+                "url": f"https://www.zomato.com/{CITY}/delivery/dish-{slugs[0]}",
+                "fallbacks": [f"https://www.zomato.com/{CITY}/delivery/dish-{x}" for x in slugs[1:]], "summary": summary}
+    return {"kind": "browser", "site": "swiggy", "action": "order_food", "url": handoff.swiggy(items[0]["name"]),
+            "items": items, "final": FINAL_BUTTONS["swiggy"], "summary": summary}
+
+
+def _intercity(mode: str, frm: str | None, to: str | None, when: datetime | None) -> dict | None:
+    """redBus / IRCTC search between two cities we know, else None (city trips go to Google Maps)."""
+    if not (frm and to) or frm == to:
+        return None
+    if mode == "train" and frm in IRCTC_STATIONS and to in IRCTC_STATIONS and IRCTC_STATIONS[frm] != IRCTC_STATIONS[to]:
+        d = when or datetime.now()
+        return {"kind": "browser", "site": "irctc", "action": "train_search", "url": "https://www.irctc.co.in/nget/train-search",
+                "from_code": IRCTC_STATIONS[frm], "to_code": IRCTC_STATIONS[to], "date": [d.day, d.month, d.year],
+                "final": FINAL_BUTTONS["irctc"], "summary": f"train {frm} → {to}, {d:%d %b}"}
+    if mode == "bus" and frm in REDBUS_CITIES and to in REDBUS_CITIES and REDBUS_CITIES[frm] != REDBUS_CITIES[to]:
+        a, b = REDBUS_CITIES[frm], REDBUS_CITIES[to]
+        url = (f"https://www.redbus.in/bus-tickets/{a}-to-{b}?" +
+               urlencode({"fromCityName": frm, "toCityName": to, "doj": _date(when, "redbus")}))
+        return {"kind": "browser", "site": "redbus", "action": "bus_search", "url": url, "final": FINAL_BUTTONS["redbus"],
+                "hour": when.hour if when and (when.hour, when.minute) != (9, 0) else None,
+                "summary": f"bus {frm} → {to}, {(when or datetime.now()):%d %b}"}
+    return None
+
+
+def plan(intent: str, slots: dict, last_site: str | None = None, text: str = "") -> dict:
     """Return a task dict. kind is 'browser' (run by the Chrome extension), 'windows' (run by the desktop app)
-    or 'none' (nothing to do; 'say' explains why)."""
+    or 'none' (nothing to do; 'say' explains why). `text` is what the user said, used to spot a named app."""
     s = {k: v for k, v in (slots or {}).items() if v not in (None, [], "")}
     frm, to = s.get("from_location"), s.get("to_location")
 
     if intent == "ORDER_DELIVERY":
-        items = [{"name": i["name"].strip(), "quantity": max(1, int(i.get("quantity") or 1))}
-                 for i in s.get("items", []) if i.get("name", "").strip()]
+        app = detect_app(text) or next((a for i in s.get("items", []) for a in [detect_app(i.get("name", ""))] if a), None)
+        items = [{"name": _strip_apps(i["name"]), "quantity": max(1, int(i.get("quantity") or 1))}
+                 for i in s.get("items", []) if _strip_apps(i.get("name", ""))]
         if not items:
             return {"kind": "none", "say": "which_food"}
-        return {"kind": "browser", "site": "swiggy", "action": "order_food", "url": handoff.swiggy(items[0]["name"]),
-                "items": items, "final": FINAL_BUTTONS["swiggy"],
-                "summary": ", ".join(f"{i['quantity']} × {i['name']}" for i in items)}
+        return _order(items, app)
 
     if intent == "BOOK_RIDE":
         vehicle = (s.get("vehicle_type") or "cab").lower()
@@ -70,6 +202,12 @@ def plan(intent: str, slots: dict, last_site: str | None = None) -> dict:
                 "url": handoff.maps_directions(to, frm, navigate=True), "summary": f"→ {to}"}
 
     if intent == "BOOK_TRANSIT_TICKET":
+        mode = (s.get("transit_mode") or "").lower()
+        if not mode and re.search(r"train|rail|ट्रेन|రైలు|ట్రైన్|ರೈಲು|ಟ್ರೈನ್", text or "", re.I):
+            mode = "train"
+        trip = _intercity(mode or "bus", frm, to, _when(s.get("travel_datetime")))
+        if trip:
+            return trip
         # City metro/bus tickets have no public booking website to drive (they are sold in operator apps and
         # WhatsApp bots), so show the real transit route and fare information and say so.
         return {"kind": "browser", "site": "maps", "action": "transit_route", "final": None,

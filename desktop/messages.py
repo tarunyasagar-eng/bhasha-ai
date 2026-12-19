@@ -38,6 +38,42 @@ M = {
         "te": "Uber కోసం ఆ place సరిగ్గా దొరకలేదు, అందుకే Google Maps లో route చూపిస్తున్నా.",
         "kn": "Uber ಗೆ ಆ place ಸರಿಯಾಗಿ ಸಿಗಲಿಲ್ಲ, ಅದಕ್ಕೆ Google Maps ನಲ್ಲಿ route ತೋರಿಸ್ತಿದ್ದೀನಿ.",
     },
+    "ready_cart": {
+        "en": "Your {site} cart is ready{total}. Check it, then press the highlighted button yourself.",
+        "hi": "{site} cart तैयार है{total}। देख लीजिए, फिर highlighted button आप दबाइए।",
+        "te": "{site} cart రెడీ{total}. ఒకసారి చూసి, highlight చేసిన button మీరే నొక్కండి.",
+        "kn": "{site} cart ರೆಡಿ{total}. ಒಮ್ಮೆ ನೋಡಿ, highlight ಮಾಡಿದ button ನೀವೇ ಒತ್ತಿ.",
+    },
+    "ready_bus": {
+        "en": "Found {count} buses. {bus} at {time} for {fare} is highlighted. Choose your seat and book it yourself.",
+        "hi": "{count} buses मिलीं। {time} बजे की {bus} ({fare}) highlight की है। Seat चुनकर book आप कीजिए।",
+        "te": "{count} buses దొరికాయి. {time} కి {bus} ({fare}) highlight చేశా. Seat ఎంచుకుని మీరే book చేయండి.",
+        "kn": "{count} buses ಸಿಕ್ಕಿವೆ. {time} ಕ್ಕೆ {bus} ({fare}) highlight ಮಾಡಿದ್ದೀನಿ. Seat ಆರಿಸಿ ನೀವೇ book ಮಾಡಿ.",
+    },
+    "ready_train": {
+        "en": "Found {count} trains. Pick the train and class, then sign in and book on IRCTC yourself.",
+        "hi": "{count} trains मिलीं। Train और class चुनिए, फिर IRCTC पर sign in करके book आप कीजिए।",
+        "te": "{count} trains దొరికాయి. Train, class ఎంచుకుని IRCTC లో sign in చేసి మీరే book చేయండి.",
+        "kn": "{count} trains ಸಿಕ್ಕಿವೆ. Train, class ಆರಿಸಿ IRCTC ನಲ್ಲಿ sign in ಮಾಡಿ ನೀವೇ book ಮಾಡಿ.",
+    },
+    "site_message": {
+        "en": "{site} says: {what}",
+        "hi": "{site} कह रहा है: {what}",
+        "te": "{site} ఇలా చెప్తోంది: {what}",
+        "kn": "{site} ಹೀಗೆ ಹೇಳ್ತಿದೆ: {what}",
+    },
+    "form_partly_filled": {
+        "en": "I couldn't fill everything on {site}. Please finish the form yourself.",
+        "hi": "{site} पर सब नहीं भर पाया। बाकी form आप भर दीजिए।",
+        "te": "{site} లో అన్నీ fill చేయలేకపోయా. మిగతా form మీరే fill చేయండి.",
+        "kn": "{site} ನಲ್ಲಿ ಎಲ್ಲಾ fill ಮಾಡೋಕೆ ಆಗಲಿಲ್ಲ. ಉಳಿದ form ನೀವೇ fill ಮಾಡಿ.",
+    },
+    "missing_items": {
+        "en": "I couldn't find {what} on {site}, so it isn't in the cart.",
+        "hi": "{site} पर {what} नहीं मिला, इसलिए cart में नहीं है।",
+        "te": "{site} లో {what} దొరకలేదు, అందుకే cart లో లేదు.",
+        "kn": "{site} ನಲ್ಲಿ {what} ಸಿಗಲಿಲ್ಲ, ಅದಕ್ಕೆ cart ನಲ್ಲಿ ಇಲ್ಲ.",
+    },
     "sign_in": {
         "en": "Please sign in to {site} once in Chrome. After that I can do it for you.",
         "hi": "Chrome में एक बार {site} पर sign in कर लीजिए। फिर मैं कर दूँगा।",
