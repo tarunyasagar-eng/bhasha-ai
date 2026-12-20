@@ -167,6 +167,23 @@ See [eval/README.md](eval/README.md). Short version:
    and language. A commercial recogniser (Sarvam, `--asr sarvam` with `SARVAM_API_KEY`) can be added as a reference
    point; the app itself does not use it.
 
+### Results so far (20 Dec 2026, live server, 28 recorded Kannada/Telugu clips)
+`eval/live_voice_test.py` sends the recorded clips to the hosted server's `/api/voice`, clean and mixed with real
+noise recordings from [DEMAND](https://zenodo.org/records/1227121) (bus, street, train station) at 5 dB.
+
+| Condition | Right request | Right details | Wrong action run without asking |
+|---|---|---|---|
+| Quiet, language on **Auto** | 89% | 76% | 0 |
+| Quiet, language chosen | 89% | 76% | 0 |
+| Bus noise | 89% | 74% | 0 |
+| Street traffic | 82% | 70% | 0 |
+| Train station | 57% | 48% | 1 (a harmless status check) |
+
+Everything else was either right or **asked first** ("Did you mean …?", or a confirmation before any booking or
+payment). 84 hand-written everyday requests in four languages and native scripts (`eval/typed_checks.py`): 84/84.
+Weak spot: crowd babble (cafés, stations). Caveat: these clips also guided some spelling fixes, so fresh speakers
+will score lower; the full test set from `/collect` gives the final numbers.
+
 ## Deployment (Oracle Cloud server, HTTPS)
 **Live demo:** https://150-230-136-206.sslip.io (phone recorder for the test set: `/collect`)
 
@@ -209,7 +226,7 @@ breakdown, the status (`needs_info`, `awaiting_confirmation`, `executed`, ...), 
 
 ## Credits and licences
 OpenAI Whisper (MIT) · vasista22 Whisper Kannada/Telugu/Hindi models (Apache-2.0) · AI4Bharat IndicVoices (CC-BY-4.0) ·
-Google FLEURS (CC-BY-4.0) · Google MuRIL (Apache-2.0) · faster-whisper / CTranslate2 (MIT) · ONNX Runtime (MIT) ·
+Google FLEURS (CC-BY-4.0) · DEMAND noise recordings (CC BY-SA 3.0, test only) · MUSAN noise corpus (CC BY 4.0, training augmentation) · Google MuRIL (Apache-2.0) · faster-whisper / CTranslate2 (MIT) · ONNX Runtime (MIT) ·
 Hugging Face transformers, peft, datasets, tokenizers (Apache-2.0) · audiomentations (MIT) · indic-transliteration (MIT) ·
 Place coordinates © OpenStreetMap contributors (ODbL), via Nominatim · FFmpeg (LGPL/GPL) · FastAPI, React, Vite, segno, lucide (MIT/BSD/ISC) · Qwen3-VL-2B-Instruct (Apache-2.0) · llama.cpp (MIT) · websockets (BSD) · sounddevice (MIT) · keyboard (MIT) · Pillow (MIT-CMU). Optional reference baseline: Sarvam AI speech API.
-Uber, Swiggy, Google Maps and Google Calendar are trademarks of their owners; BHASHA AI only opens their public pages (and, with the user's own extension and sign-in, fills them in up to the final step) and is not affiliated with them.
+Uber, Swiggy, Zomato, Blinkit, Zepto, Flipkart, Amazon, redBus, IRCTC, BookMyShow, YouTube, WhatsApp, Google Maps and Google Calendar are trademarks of their owners; BHASHA AI only opens their public pages (and, with the user's own extension and sign-in, fills them in up to the final step) and is not affiliated with them.
