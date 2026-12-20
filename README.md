@@ -70,7 +70,19 @@ How it works (`desktop/`):
   when the extension hands over and independently checks that the final button is what is on screen.
 - `reminders.py`: one-time Task Scheduler task that shows a Windows notification and then deletes itself.
 
-Setup (once):
+**Quickest way to try it (no Python): the Windows app.**
+1. Download **BHASHA.exe** from the [latest release](https://github.com/tarunyasagar-eng/bhasha-ai/releases/latest)
+   and run it (Windows may warn about an unsigned app: **More info → Run anyway**).
+2. The app needs its Chrome extension to click and type in websites; without it, it only opens the page. Click
+   **Set up** in the window (it also opens by itself the first time a task needs the extension). It shows the steps
+   with buttons: **Open Chrome extensions** → turn on **Developer mode** → **Load unpacked** → choose the folder it
+   shows (the exe unpacks the extension to `%LOCALAPPDATA%\BhashaAI\extension`).
+3. Wait for the **● Chrome** dot to turn green (within 30 s), then sign in to the sites you want (Uber, Swiggy …)
+   in that Chrome.
+4. Test with sites that need no sign-in first: "YouTube lo arijit songs play cheyi", "MG Road inda Whitefield ge
+   route heli", "Bangalore inda Mysore ge bus ticket beku", "volume kammi maadi".
+
+Setup from source (once):
 ```bat
 backend\venv\Scripts\pip install -r desktop\requirements.txt
 backend\venv\Scripts\python desktop\get_vision.py        :: optional: Qwen3-VL screen checks (about 1.6 GB)

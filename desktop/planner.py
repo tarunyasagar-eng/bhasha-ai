@@ -274,6 +274,9 @@ def plan(intent: str, slots: dict, last_site: str | None = None, text: str = "")
     if intent == "DEVICE_CONTROL":
         if not (s.get("setting") or s.get("app")):
             return {"kind": "none", "say": "not_understood"}
+        site = open_site(s.get("app"), s.get("device_action"))
+        if site:
+            return site
         return {"kind": "windows", "action": "device", "setting": s.get("setting"), "device_action": s.get("device_action"),
                 "app": s.get("app"), "summary": " ".join(x for x in (s.get("device_action"), s.get("setting") or s.get("app")) if x)}
 
@@ -284,6 +287,27 @@ def plan(intent: str, slots: dict, last_site: str | None = None, text: str = "")
                 "cancel": intent == "CANCEL_BOOKING", "summary": "orders" if site == "swiggy" else "trips"}
 
     return {"kind": "none", "say": "not_understood"}
+
+
+# "open youtube": websites people name like apps. Opening a home page needs no extension and nothing to confirm.
+SITES = {"youtube": "https://www.youtube.com/", "amazon": "https://www.amazon.in/", "flipkart": "https://www.flipkart.com/",
+         "swiggy": "https://www.swiggy.com/", "zomato": "https://www.zomato.com/", "blinkit": "https://blinkit.com/",
+         "zepto": "https://www.zeptonow.com/", "uber": "https://m.uber.com/", "redbus": "https://www.redbus.in/",
+         "irctc": "https://www.irctc.co.in/nget/train-search", "bookmyshow": "https://in.bookmyshow.com/",
+         "gmail": "https://mail.google.com/", "googlemaps": "https://www.google.com/maps", "maps": "https://www.google.com/maps",
+         "google": "https://www.google.com/", "instagram": "https://www.instagram.com/",
+         "facebook": "https://www.facebook.com/", "netflix": "https://www.netflix.com/", "hotstar": "https://www.hotstar.com/",
+         "linkedin": "https://www.linkedin.com/", "chatgpt": "https://chatgpt.com/", "github": "https://github.com/"}
+
+
+def open_site(app: str | None, action: str | None = None) -> dict | None:
+    """A browser task that opens a named website's home page, or None if the app isn't a known website."""
+    key = re.sub(r"[^a-z]", "", (app or "").lower())
+    if key not in SITES or (action or "open").lower() not in ("open", "start", "on", ""):
+        return None
+    name = (app or key).strip()
+    return {"kind": "browser", "site": key, "action": "open", "final": None, "simple": True, "url": SITES[key],
+            "summary": f"open {name}"}
 
 
 def is_final_button(site: str, text: str) -> bool:

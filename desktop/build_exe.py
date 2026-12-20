@@ -29,6 +29,7 @@ def build_exe():
         "--paths", str(DESKTOP),
         "--paths", str(ROOT / "backend"),               # planner reuses backend/app/handoff.py (URL builders)
         "--add-data", f"{ROOT / 'backend' / 'app' / 'places_geo.json'};app",
+        "--add-data", f"{DESKTOP / 'extension'};extension",   # unpacked by the app for Chrome's "Load unpacked"
         "--hidden-import", "app.handoff",
         "--exclude-module", "torch", "--exclude-module", "onnxruntime", "--exclude-module", "faster_whisper",
         "--exclude-module", "ctranslate2", "--exclude-module", "transformers", "--exclude-module", "matplotlib",

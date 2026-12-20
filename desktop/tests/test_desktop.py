@@ -232,3 +232,42 @@ def test_device_control_only_does_safe_things(monkeypatch):
     assert device.run(None, "open", "regedit")[0] is False                          # not on the list
     t = planner.plan("DEVICE_CONTROL", {"setting": "brightness", "device_action": "up"})
     assert t["kind"] == "windows" and t["action"] == "device"
+
+
+# -- extension set-up help ----------------------------------------------------------------------------------------
+def test_setup_steps_are_numbered_and_name_the_chrome_page():
+    import setup_help
+    text = setup_help.steps_text()
+    assert text.startswith("1.  ") and f"{len(setup_help.STEPS)}.  " in text
+    assert "chrome://extensions" in text and "Load unpacked" in text
+
+
+def test_repo_run_points_chrome_at_the_repo_extension():
+    import setup_help
+    folder = setup_help.extension_folder()
+    assert folder == setup_help.HERE / "extension" and (folder / "manifest.json").exists()
+
+
+def test_exe_copy_of_the_extension_lands_in_a_lasting_folder(tmp_path):
+    import setup_help
+    src = tmp_path / "bundle" / "extension"
+    src.mkdir(parents=True)
+    (src / "manifest.json").write_text("{}", encoding="utf-8")
+    target = tmp_path / "BhashaAI" / "extension"
+    assert setup_help.extension_folder(src, target) == target
+    assert (target / "manifest.json").read_text(encoding="utf-8") == "{}"
+    (src / "manifest.json").write_text('{"v": 2}', encoding="utf-8")       # an update refreshes the copy
+    setup_help.extension_folder(src, target)
+    assert (target / "manifest.json").read_text(encoding="utf-8") == '{"v": 2}'
+
+
+def test_open_youtube_opens_the_website_not_a_windows_app():
+    t = planner.plan("DEVICE_CONTROL", {"app": "youtube", "device_action": "open"})
+    assert t["kind"] == "browser" and t["url"] == "https://www.youtube.com/" and t["simple"] and t["final"] is None
+    assert planner.plan("DEVICE_CONTROL", {"app": "Google Maps"})["url"] == "https://www.google.com/maps"
+
+
+def test_open_notepad_and_volume_stay_windows_actions():
+    assert planner.plan("DEVICE_CONTROL", {"app": "notepad", "device_action": "open"})["kind"] == "windows"
+    assert planner.plan("DEVICE_CONTROL", {"setting": "volume", "device_action": "down"})["kind"] == "windows"
+    assert planner.plan("DEVICE_CONTROL", {"app": "youtube", "device_action": "close"})["kind"] == "windows"

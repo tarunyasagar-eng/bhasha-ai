@@ -31,6 +31,7 @@ import reminders  # noqa: E402
 import vision  # noqa: E402
 import winctl  # noqa: E402
 import device  # noqa: E402
+import setup_help  # noqa: E402
 from bridge import Bridge  # noqa: E402
 from messages import say  # noqa: E402
 
@@ -102,6 +103,9 @@ class App:
         self.last_site: str | None = None
         self.tasks: dict[str, dict] = {}
         self.pending_reminder: dict | None = None
+        self.setup_win: tk.Toplevel | None = None
+        self.setup_state: tk.Label | None = None
+        self.setup_shown = False
         self._build()
         self.bridge = Bridge(lambda m: self.q.put(("bridge", m))).start()
         if self.bridge.error:
@@ -112,6 +116,7 @@ class App:
         if self.vision:
             threading.Thread(target=lambda: self.q.put(("vision", self.vision.start())), daemon=True).start()
         root.after(100, self._pump)
+        root.after(15000, self._setup_hint)
 
     # -- window --------------------------------------------------------------------------------------------------
     def _build(self):
@@ -127,8 +132,9 @@ class App:
         top = tk.Frame(r, bg=BG)
         top.pack(fill="x", padx=16, pady=(14, 4))
         tk.Label(top, text="BHASHA AI", font=("Segoe UI Semibold", 16), fg=INK, bg=BG).pack(side="left")
-        self.ext_dot = tk.Label(top, text="● Chrome", font=("Segoe UI", 9), fg="#dc2626", bg=BG)
+        self.ext_dot = tk.Label(top, text="● Chrome", font=("Segoe UI", 9), fg="#dc2626", bg=BG, cursor="hand2")
         self.ext_dot.pack(side="right")
+        self.ext_dot.bind("<Button-1>", lambda e: self._setup_dialog())
         self.api_dot = tk.Label(top, text="● models", font=("Segoe UI", 9), fg=MUTED, bg=BG)
         self.api_dot.pack(side="right", padx=8)
         self.vis_dot = tk.Label(top, text="● vision", font=("Segoe UI", 9), fg=MUTED, bg=BG)
@@ -145,6 +151,8 @@ class App:
         self.mode_box.current([c for _, c in MODES].index(self.mode) if self.mode in SERVERS else 0)
         self.mode_box.bind("<<ComboboxSelected>>", lambda e: self._set_mode(MODES[self.mode_box.current()][1]))
         self.mode_box.pack(side="right")
+        tk.Button(row, text="Set up", command=self._setup_dialog, bd=0, padx=8, bg="#e2e8f0", fg=INK,
+                  font=("Segoe UI", 9), cursor="hand2").pack(side="right", padx=(6, 0))
         tk.Button(row, text="Contacts", command=self._contacts_dialog, bd=0, padx=8, bg="#e2e8f0", fg=INK,
                   font=("Segoe UI", 9), cursor="hand2").pack(side="right", padx=6)
 
@@ -402,6 +410,11 @@ class App:
         task = {**task, "site_name": SITE_NAMES.get(task["site"], task["site"])}
         if task.get("note"):
             self._say(task["note"])
+        if task.get("simple") and not self.bridge.connected:   # just a page to open: no extension needed
+            webbrowser.open(task["url"])
+            self.root.after(1500, winctl.raise_chrome)
+            self.log(f"→ {task['site']}: {task.get('summary', '')}")
+            return self._say("opening", site=task.get("site_name") or task["site"])
         if not self.bridge.connected:
             # Chrome closed (the extension lives in Chrome): start it and send the task once the extension connects.
             if winctl.chrome_path() and winctl.launch_chrome():
@@ -410,6 +423,7 @@ class App:
                 self.root.after(20000, self._pending_timeout)
                 return
             webbrowser.open(task["url"])
+            self._need_setup()
             return self._say("no_extension")
         self._send(task)
 
@@ -417,6 +431,7 @@ class App:
         tid = self.bridge.send_task(task)
         if not tid:
             webbrowser.open(task["url"])
+            self._need_setup()
             return self._say("no_extension")
         for ms in (700, 2500):                      # bring Chrome in front of other windows
             self.root.after(ms, winctl.raise_chrome)
@@ -429,6 +444,7 @@ class App:
         if m.get("type") == "extension":
             self.ext_dot.config(fg=TEAL if m["connected"] else "#dc2626")
             self.log("Chrome extension connected" if m["connected"] else "Chrome extension disconnected")
+            self._setup_status()
             if m["connected"] and self.pending_task:
                 task, self.pending_task = self.pending_task, None
                 self._send(task)
@@ -494,10 +510,78 @@ class App:
             win.destroy()
         tk.Button(win, text="Save", command=save, bg=TEAL, fg="white", bd=0, padx=14, pady=4).pack(pady=8)
 
+    # -- Chrome extension set-up -------------------------------------------------------------------------------------
+    def _setup_hint(self):
+        if not self.bridge.connected:
+            self.log("Chrome extension not connected yet. Click \"Set up\" for the steps.")
+
+    def _need_setup(self):
+        """A task needed the extension and it isn't connected: show the steps (once per run, unless asked)."""
+        self.log("Chrome extension not connected: opened the page only. See the set-up steps.")
+        if not self.setup_shown:
+            self._setup_dialog()
+
+    def _setup_status(self):
+        if not (self.setup_win and self.setup_win.winfo_exists() and self.setup_state):
+            return
+        if self.bridge.connected:
+            self.setup_state.config(text="● Connected. You can close this window and speak.", fg=TEAL)
+        else:
+            self.setup_state.config(text="● Not connected yet", fg="#dc2626")
+
+    def _setup_dialog(self):
+        """Step-by-step help to load the BHASHA extension in Chrome, with buttons for each step."""
+        self.setup_shown = True
+        if self.setup_win and self.setup_win.winfo_exists():
+            self.setup_win.lift()
+            return
+        folder = setup_help.extension_folder()
+        win = self.setup_win = tk.Toplevel(self.root)
+        win.title("Set up BHASHA in Chrome")
+        win.configure(bg=BG)
+        win.attributes("-topmost", True)
+        tk.Label(win, text="BHASHA clicks and types in websites through its Chrome extension. Add it once:",
+                 font=("Segoe UI Semibold", 10), fg=INK, bg=BG, wraplength=440, justify="left").pack(
+            anchor="w", padx=14, pady=(12, 6))
+        tk.Label(win, text=setup_help.steps_text(), font=("Segoe UI", 10), fg=INK, bg=BG, wraplength=440,
+                 justify="left").pack(anchor="w", padx=14)
+        tk.Label(win, text="Extension folder", font=("Segoe UI", 9), fg=MUTED, bg=BG).pack(anchor="w", padx=14,
+                                                                                         pady=(10, 0))
+        path = tk.Entry(win, font=("Consolas", 9), relief="solid", bd=1, width=58)
+        path.insert(0, str(folder))
+        path.config(state="readonly")
+        path.pack(anchor="w", padx=14, fill="x")
+
+        def copy_path():
+            self.root.clipboard_clear()
+            self.root.clipboard_append(str(folder))
+            self.log("Extension folder copied: paste it in Chrome's folder picker.")
+
+        def open_page():
+            if not setup_help.open_extensions_page():
+                self.log("Chrome not found. Install Google Chrome, then open chrome://extensions.")
+
+        btns = tk.Frame(win, bg=BG)
+        btns.pack(anchor="w", padx=14, pady=10)
+        for text, cmd, primary in (("Open Chrome extensions", open_page, True),
+                                   ("Show the folder", lambda: setup_help.show_folder(folder), False),
+                                   ("Copy folder path", copy_path, False)):
+            tk.Button(btns, text=text, command=cmd, bd=0, padx=10, pady=5, cursor="hand2",
+                      bg=TEAL if primary else "#e2e8f0", fg="white" if primary else INK,
+                      font=("Segoe UI Semibold" if primary else "Segoe UI", 9)).pack(side="left", padx=(0, 6))
+        self.setup_state = tk.Label(win, text="", font=("Segoe UI Semibold", 10), bg=BG)
+        self.setup_state.pack(anchor="w", padx=14)
+        tk.Label(win, text="Still red after 30 s? On chrome://extensions, check BHASHA AI is switched on and click its "
+                           "reload arrow. Use the Chrome profile that opens when you start Chrome normally.",
+                 font=("Segoe UI", 9), fg=MUTED, bg=BG, wraplength=440, justify="left").pack(anchor="w", padx=14,
+                                                                                            pady=(4, 12))
+        self._setup_status()
+
     def _pending_timeout(self):
         if self.pending_task:                       # Chrome started but the extension never connected
             task, self.pending_task = self.pending_task, None
             webbrowser.open(task["url"])
+            self._need_setup()
             self._say("no_extension")
 
     def _offer_reminder(self, task: dict):
