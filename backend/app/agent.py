@@ -17,7 +17,11 @@ import re
 import httpx
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-MODELS = [m.strip() for m in os.getenv("GEMINI_MODELS", "gemini-3.8-flash,gemini-3.5-flash-lite").split(",") if m.strip()]
+# Measured from our server (20 Dec): 3.5-flash-lite with minimal thinking answers in ~0.7 s; 3.8-flash took 17-22 s,
+# too slow for one click at a time. The others are fallbacks when a model is busy or over its free-tier limit.
+MODELS = [m.strip() for m in os.getenv("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-helium").split(",")
+          if m.strip()]
+TIMEOUT = float(os.getenv("GEMINI_TIMEOUT", "12"))
 MAX_STEPS = int(os.getenv("AGENT_MAX_STEPS", "15"))
 MAX_ELEMENTS = 120
 
@@ -42,7 +46,8 @@ Actions:
 - "ask_user": you are stuck, or the person must do something themselves (sign in, enter an OTP, choose an
   address, solve a captcha). Put a short instruction in `say`.
 
-Rules: never type passwords, OTPs, card or UPI details; ask_user instead. Prefer the site's own search box.
+Rules: a button labelled "Play" (not "Pause") means the video or song is paused: click it before saying done.
+Never type passwords, OTPs, card or UPI details; ask_user instead. Prefer the site's own search box.
 Do not repeat an action that did not change the page; try something else or ask_user. Keep `say` under 15 words,
 in plain English. `reason` is a few words for the log."""
 
@@ -111,14 +116,18 @@ async def next_step(goal: str, page: dict, history: list[dict]) -> dict:
         "systemInstruction": {"parts": [{"text": SYSTEM}]},
         "contents": [{"role": "user", "parts": [{"text": _prompt(goal, page, history)}]}],
         "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": SCHEMA,
-                             "thinkingConfig": {"thinkingLevel": os.getenv("GEMINI_THINKING", "LOW")}},
+                             "thinkingConfig": {"thinkingLevel": os.getenv("GEMINI_THINKING", "MINIMAL")}},
     }
     last = ""
-    async with httpx.AsyncClient(timeout=30) as client:
+    async with httpx.AsyncClient(timeout=TIMEOUT) as client:
         for model in MODELS:
             for b in (body, {**body, "generationConfig": {k: v for k, v in body["generationConfig"].items()
                                                          if k != "thinkingConfig"}}):
-                r = await client.post(API.format(model=model), headers={"x-goog-api-key": key}, json=b)
+                try:
+                    r = await client.post(API.format(model=model), headers={"x-goog-api-key": key}, json=b)
+                except httpx.HTTPError as e:            # too slow or unreachable: try the next model
+                    last = f"{model}: {type(e).__name__}"
+                    break
                 if r.status_code == 200:
                     return {**_check(_parse(r.json()), page), "model": model}
                 last = f"{model}: HTTP {r.status_code} {r.text[:200]}"

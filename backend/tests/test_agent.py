@@ -92,3 +92,27 @@ def test_endpoint_says_when_helper_is_off(monkeypatch):
     c = TestClient(app)
     assert c.post("/api/agent/step", json={"goal": "x", "page": PAGE}).status_code == 503
     assert c.get("/api/health").json()["any_website_agent"] is False
+
+
+def test_slow_model_moves_on_to_the_next(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    answer = {"candidates": [{"content": {"parts": [{"text": json.dumps({"action": "scroll", "reason": "more"})}]}}]}
+
+    class Slow:
+        def __init__(self): self.calls = 0
+    seen = []
+    responses = [None, _Resp(200, answer)]
+
+    class C:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, headers=None, json=None):
+            seen.append(url)
+            r = responses.pop(0)
+            if r is None:
+                raise agent.httpx.ReadTimeout("slow")
+            return r
+    monkeypatch.setattr(agent.httpx, "AsyncClient", C)
+    out = asyncio.run(agent.next_step("x", PAGE, []))
+    assert out["action"] == "scroll" and out["model"] == agent.MODELS[1] and len(seen) == 2
