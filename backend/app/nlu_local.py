@@ -352,6 +352,8 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
             slots.update(items=[{"name": what, "quantity": 1}] if what else [], app=app)
     if app and not slots.get("app") and intent in ("ORDER_DELIVERY", "SHOP_ONLINE", "BOOK_RIDE", "DEVICE_CONTROL"):
         slots["app"] = app
+    if intent == "BOOK_MOVIE" and slots.get("media_query"):
+        slots["media_query"] = None              # "em sinimalu" is the question, not a search
     if intent == "DEVICE_CONTROL":
         slots["device_action"] = lexicon.device_action(words) or ("open" if slots.get("app") else None)
     if act == "confirm" and pending:

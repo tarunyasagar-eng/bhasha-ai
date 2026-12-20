@@ -321,6 +321,11 @@ for _w, _d in GROCERY_WORDS.items():
     _FOOD.setdefault(_food_key(_w), _d)
 
 
+# Spellings the speech model gives that the sound match can't reach (ज for य: "बीरजानिया")
+DISH_SPELLINGS = {"birajan": "biryani", "birajani": "biryani", "birjani": "biryani", "birjan": "biryani",
+                  "biriyan": "biryani", "beryani": "biryani", "viriyani": "biryani", "miriani": "biryani"}
+
+
 def item(name: str) -> str:
     """The usual name of a dish or grocery item when the transcript's spelling is clearly one; else unchanged."""
     raw = name.strip()
@@ -333,10 +338,14 @@ def item(name: str) -> str:
         if low.endswith(pack) and len(low) - len(pack) >= 3:
             low = low[: -len(pack)]
             break
-    forms = [low] + [low[: -len(e)] for e in ("annu", "nnu", "yu", "vu", "u") if low.endswith(e) and len(low) - len(e) >= 3]
+    # case endings (Kannada/Telugu "-annu", "-nu") and Hindi plurals ("biryaniyan", "biryaniya", "samose")
+    forms = [low] + [low[: -len(e)] for e in ("annu", "nnu", "iyan", "iyaan", "yan", "iya", "ya", "yu", "vu", "u")
+                     if low.endswith(e) and len(low) - len(e) >= 3]
     for f in forms:
         if f in GROCERY_WORDS:
             return GROCERY_WORDS[f]
+        if f in DISH_SPELLINGS:
+            return DISH_SPELLINGS[f]
         k = _food_key(f)
         if len(k) >= 3 and k in _FOOD:
             return _FOOD[k]
@@ -892,7 +901,7 @@ def yes_no(words: list[str]) -> str | None:
 # "charminar nunchi kukatpalliki oka cab book cheyandi".
 _SCRIPT_OF = {"kn": "kannada", "te": "telugu", "hi": "devanagari"}
 LOANWORDS = {
-    "kyab": "cab", "kyaab": "cab", "kab": "cab", "buk": "book", "bukk": "book", "tiket": "ticket", "tikat": "ticket",
+    "kyab": "cab", "kyaab": "cab", "kab": "cab", "kyap": "cab", "kyaap": "cab", "kyabu": "cab", "kaib": "cab", "buk": "book", "bukk": "book", "tiket": "ticket", "tikat": "ticket",
     "ardr": "order", "ardra": "order", "odar": "order", "kanfarm": "confirm", "kanfarmu": "confirm", "konfarm": "confirm",
     "kanfirm": "confirm", "pyaket": "packet", "rimaindar": "reminder", "remaindar": "reminder", "maindar": "reminder",
     "tikkettu": "ticket", "tiketu": "ticket", "metro": "metro", "metro": "metro", "mettro": "metro", "oto": "auto",

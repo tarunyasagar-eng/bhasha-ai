@@ -378,3 +378,11 @@ def test_play_songs_in_hindi_also_when_heard_as_bachao():
     assert f["intent"] == "PLAY_MEDIA" and f["slots"]["app"] == "spotify" and f["slots"]["media_query"] == "arjit sinh songs"
     assert _u("నలభై మే అనర్జిత్‌ సింగ్‌కె గానే బజావో")["intent"] == "PLAY_MEDIA"
     assert _u("spotify lo arijit songs play cheyi")["slots"]["media_query"] == "arijit songs"
+
+
+def test_fourth_run_cab_heard_as_kyap_and_hindi_plural_biryani():
+    f = _u("చార్మినార్‌ నుంచి సికింద్రాబాద్‌కి క్యాప్‌ బుక్‌ చేయి")
+    assert f["slots"]["vehicle_type"] == "cab" and f["slots"]["to_location"] == "Secunderabad"
+    items = _u("एक मासाला दोषा और दो बीरजानिया ऑर्डर करो")["slots"]["items"]
+    assert items == [{"name": "masala dosa", "quantity": 1}, {"name": "biryani", "quantity": 2}]
+    assert not _u("బుక్ మై షో లో ఏం సినిమాలు ఉన్నాయి")["slots"].get("media_query")
