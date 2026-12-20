@@ -8,6 +8,8 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+import re
+
 import numpy as np
 
 from app import lexicon
@@ -258,6 +260,7 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
     # name was misheard) and "em cinema undi" (films showing, which is BookMyShow, not YouTube).
     confirming = bool(pending and pending.get("stage") == "awaiting_confirmation")
     app = lexicon.app_named(rom)
+    rule = None
     keys = {k for k, _ in sp}
     if not confirming and app and lexicon.wants_open(rom) and not keys & {"ITEM", "FROM", "TO", "QUERY", "MOVIE"}:
         act, intent, label = "new_request", "DEVICE_CONTROL", "DEVICE_CONTROL"
@@ -266,6 +269,18 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
     elif (not confirming and lexicon.movie_request(rom)
           and label not in ("CHECK_STATUS", "CANCEL_BOOKING", "AFFIRM", "DENY", "SET_REMINDER")):
         act, intent, label = "new_request", "BOOK_MOVIE", "BOOK_MOVIE"
+    elif not confirming and lexicon.play_request(rom) and label not in ("CANCEL_BOOKING", "SET_REMINDER", "SEND_MESSAGE"):
+        # "spotify lo arijit songs play cheyi", "arijit singh ke gaane bajao" (heard "bachao"): play, whatever else
+        # the model thought (it read these as a trip or a food order).
+        act, intent, label = "new_request", "PLAY_MEDIA", "PLAY_MEDIA"
+        rule = ("play", app if app in lexicon.MEDIA_APPS else None)
+    elif (not confirming and lexicon.search_request(rom)
+          and (app in lexicon.SHOP_APPS or (app is None and not keys & {"FROM", "TO"} and (
+              label == "SHOP_ONLINE" or lexicon.is_product(lexicon.rest_words(rom, None)))))):
+        # (with no shop named, only for things shops sell: "hotel room search" is not a shopping request)
+        # "myntra lo black shoes search cheyi" (also with the site misheard): search a shop for it.
+        act, intent, label = "new_request", "SHOP_ONLINE", "SHOP_ONLINE"
+        rule = ("shop", app)
 
     guessed = False
     if act == "unclear" and not pending:
@@ -309,6 +324,17 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
         slots["from_location"] = slots["to_location"] = None
     if intent == "ORDER_DELIVERY" and not slots.get("items"):
         slots["items"] = lexicon.items_from_words(rom) or lexicon.items_from_words(words)
+    if (slots.get("items") and all(lexicon.is_product(i["name"]) for i in slots["items"])
+            and (intent == "ORDER_DELIVERY" or (intent == "BOOK_RIDE" and not slots.get("to_location")))):
+        intent = "SHOP_ONLINE"                   # "black shoes" is a shop, not Swiggy, Blinkit or a ride
+        what, items = lexicon.rest_words(rom, None), slots["items"]
+        what = re.sub(r"\b(order|kharido|konu|konandi|tago|tagondu|beku|kavali|chahiye)\b", "", what).strip()
+        ws = what.split()
+        last = max((i for i, w in enumerate(ws) if w in lexicon.PRODUCT_WORDS), default=-1)
+        what = " ".join(ws[:last + 1])           # "black shoes such ayyi" -> "black shoes"
+        slots = {k: None for k in slots}
+        slots.update(items=[{"name": what, "quantity": 1}] if lexicon.is_product(what) else items,
+                     app=app if app in lexicon.SHOP_APPS else None)
     if intent in ("BOOK_RIDE", "NAVIGATE"):
         # "naa location nunchi X ki auto", "illinda X ge", or no pickup at all: start from where the user is.
         frm = (slots.get("from_location") or "").lower()
@@ -317,6 +343,13 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
             slots["from_location"] = lexicon.HERE if intent == "BOOK_RIDE" else None
         if lexicon.is_here(slots.get("to_location")):
             slots["to_location"] = None
+    if rule:                                     # decided from the words above: take the slots from the words too
+        what = lexicon.rest_words(rom, rule[1] or app)
+        slots = {k: None for k in slots}
+        if rule[0] == "play":
+            slots.update(media_query=lexicon.media_query(what) or "songs", app=rule[1])
+        else:
+            slots.update(items=[{"name": what, "quantity": 1}] if what else [], app=app)
     if app and not slots.get("app") and intent in ("ORDER_DELIVERY", "SHOP_ONLINE", "BOOK_RIDE", "DEVICE_CONTROL"):
         slots["app"] = app
     if intent == "DEVICE_CONTROL":

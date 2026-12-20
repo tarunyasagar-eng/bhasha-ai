@@ -349,3 +349,32 @@ def test_remove_and_replace_words_are_not_food():
 def test_glued_movie_question_and_roman_song_search():
     assert _u("ఇప్పుడు ఏం సినిమాలున్నాయి")["intent"] == "BOOK_MOVIE"
     assert _u("అరిజిత్ సింగ్ పాటలు ప్లే చేయి")["slots"]["media_query"] == "arijit sing songs"
+
+
+# -- third desktop test run, 20 Dec: other websites, search and play ------------------------------------------
+def test_other_shops_in_every_script():
+    for text, app, item in [("మింత్రాలో బ్లాక్‌ షూస్‌ సెర్చ్‌ చేయి", "myntra", "black shoes"),
+                            ("ಮಿಂತ್ರಾದಲ್ಲಿ ಕಪ್ಪು ಶೂಸ್ ಹುಡುಕು", "myntra", "black shoes"),
+                            ("नायका में लिपस्टिक खोजो", "nykaa", "lipstick"),
+                            ("myntra mein laal saree dhundo", "myntra", "red saree"),
+                            ("amazon lo phone cover search cheyi", "amazon", "phone cover")]:
+        f = _u(text)
+        assert f["intent"] == "SHOP_ONLINE" and f["slots"]["app"] == app, text
+        assert f["slots"]["items"][0]["name"] == item, text
+
+
+def test_search_with_the_site_misheard_and_products_go_to_shops():
+    for text in ("ఇంట్లో బ్లాక్‌ షూస్‌ సెర్చ్‌ చేయి", "తనలో బ్లాక్‌ షూస్‌ సూచ్‌ అయ్యి"):
+        f = _u(text)
+        assert f["intent"] == "SHOP_ONLINE" and f["slots"]["items"][0]["name"] == "black shoes", text
+    assert _u("phone cover order karo")["intent"] == "SHOP_ONLINE"
+    assert _u("2 biryani order cheyi")["intent"] == "ORDER_DELIVERY"
+    assert _u("biryani search cheyi")["intent"] == "ORDER_DELIVERY"
+    assert _u("Charminar ki route chupinchu")["intent"] == "NAVIGATE"
+
+
+def test_play_songs_in_hindi_also_when_heard_as_bachao():
+    f = _u("स्पॉटिफ़ाई में अर्जित सिंह के गाने बचाओ")
+    assert f["intent"] == "PLAY_MEDIA" and f["slots"]["app"] == "spotify" and f["slots"]["media_query"] == "arjit sinh songs"
+    assert _u("నలభై మే అనర్జిత్‌ సింగ్‌కె గానే బజావో")["intent"] == "PLAY_MEDIA"
+    assert _u("spotify lo arijit songs play cheyi")["slots"]["media_query"] == "arijit songs"

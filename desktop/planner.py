@@ -205,16 +205,26 @@ def _message(s: dict) -> dict:
 
 def plan(intent: str, slots: dict, last_site: str | None = None, text: str = "", agent: bool = False) -> dict:
     """With `agent`, requests our scripts don't cover go to the any-website helper. See _plan for the rest."""
+    s = {k: v for k, v in (slots or {}).items() if v not in (None, [], "")}
+    app = re.sub(r"[^a-z]", "", (s.get("app") or "").lower())
+    named = (app, SITES[app]) if app in SITES else named_site(text)     # the app BHASHA understood comes first
+    q = _query(s)
+    if named and named[0] in SEARCH_URLS and q and named[0] not in SCRIPTED:
+        named = (named[0], SEARCH_URLS[named[0]](q))
     task = _plan(intent, slots, last_site, text)
+    goal = f"{text}  (understood as {intent}{': ' + q if q else ''}{' on ' + named[0] if named else ''})"
+    if named and named[0] not in SCRIPTED and named[0] != task.get("site"):
+        if agent:
+            return agent_task(goal, *named)            # "nykaa lo lipstick", "spotify lo arijit songs"
+        if named[0] in SEARCH_URLS and q:              # without the helper: at least open that site's results
+            return {"kind": "browser", "site": named[0], "action": "open", "final": None, "simple": True,
+                    "url": named[1], "summary": f"{named[0]}: {q}"}
     if not agent:
         return task
-    named = named_site(text)
-    if named and named[0] not in SCRIPTED and named[0] != task.get("site"):
-        return agent_task(text, *named)                # "nykaa lo lipstick", "spotify lo arijit songs"
     if task.get("site") == "amazon" or (task.get("simple") and named and _more_than_open(text)):
-        return agent_task(text, task["site"], task["url"])
+        return agent_task(goal, task["site"], task["url"])
     if task["kind"] == "none" and named:
-        return agent_task(text, *named)
+        return agent_task(goal, *named)
     return task
 
 
@@ -330,6 +340,25 @@ SITES = {"youtube": "https://www.youtube.com/", "amazon": "https://www.amazon.in
 # Sites with their own script in the extension (or nothing to do beyond opening): the helper is not needed there.
 SCRIPTED = {"swiggy", "zomato", "blinkit", "zepto", "flipkart", "uber", "redbus", "irctc", "bookmyshow", "youtube",
             "maps", "googlemaps", "gmail"}
+
+
+# Search pages, so the helper (or the user) starts from the results instead of the home page
+SEARCH_URLS = {
+    "myntra": lambda q: "https://www.myntra.com/" + re.sub(r"[^a-z0-9]+", "-", q.lower()).strip("-"),
+    "nykaa": lambda q: "https://www.nykaa.com/search/result/?" + urlencode({"q": q}),
+    "meesho": lambda q: "https://www.meesho.com/search?" + urlencode({"q": q}),
+    "ajio": lambda q: "https://www.ajio.com/search/?" + urlencode({"text": q}),
+    "amazon": lambda q: handoff.amazon(q),
+    "spotify": lambda q: "https://open.spotify.com/search/" + quote(q),
+    "jiosaavn": lambda q: "https://www.jiosaavn.com/search/" + quote(q),
+    "wikipedia": lambda q: "https://en.wikipedia.org/w/index.php?" + urlencode({"search": q}),
+    "bigbasket": lambda q: "https://www.bigbasket.com/ps/?" + urlencode({"q": q}),
+}
+
+
+def _query(s: dict) -> str:
+    items = [i["name"] for i in s.get("items") or [] if i.get("name")]
+    return s.get("media_query") or (items[0] if items else "")
 
 
 def named_site(text: str) -> tuple[str, str] | None:

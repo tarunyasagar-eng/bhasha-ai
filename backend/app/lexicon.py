@@ -284,6 +284,23 @@ ROMAN_FIXES = {"kyab": "cab", "kyaab": "cab", "buk": "book", "bukk": "book", "bu
                "rimaindar": "reminder", "remaindar": "reminder", "stetas": "status", "stetus": "status"}
 
 
+# English shopping and music words as they come out of Telugu/Hindi/Kannada script ("బ్లాక్ షూస్" -> "blak shus")
+ROMAN_FIXES.update({
+    "blak": "black", "blaak": "black", "vait": "white", "vaait": "white", "vhait": "white", "wait": "white", "blu": "blue",
+    "grin": "green", "pink": "pink", "yelo": "yellow", "yello": "yellow", "braun": "brown", "gre": "grey",
+    "shus": "shoes", "shuus": "shoes", "shuz": "shoes", "shoos": "shoes", "su": "shoe", "shu": "shoe", "sus": "shoes",
+    "sart": "shirt", "shart": "shirt", "sharttu": "shirt", "tishart": "tshirt", "tisart": "tshirt", "tisharts": "tshirts",
+    "jins": "jeans", "jeens": "jeans", "sari": "saree", "chira": "saree", "kurti": "kurti", "vach": "watch",
+    "vaach": "watch", "baig": "bag", "beg": "bag", "begu": "bag", "fon": "phone", "phon": "phone", "kavar": "cover",
+    "kevar": "cover", "lipstik": "lipstick", "lipastik": "lipstick", "krim": "cream", "kreem": "cream", "shampu": "shampoo", "sampu": "shampoo",
+    "perfum": "perfume", "parfyum": "perfume", "hedfon": "headphones", "hedfons": "headphones", "iarbads": "earbuds",
+    "irbads": "earbuds", "laptap": "laptop", "leptop": "laptop", "sanglas": "sunglasses", "sanglasses": "sunglasses",
+    "sniikars": "sneakers", "snikars": "sneakers", "sliparlu": "slippers", "slipars": "slippers", "sandals": "sandals",
+    "rening": "running", "ranning": "running", "spots": "sports", "sports": "sports", "mens": "mens", "lediz": "ladies",
+    "ledis": "ladies", "kids": "kids", "plei": "play", "ple": "play", "lest": "latest", "letest": "latest", "fevaret": "favourite", "feverit": "favourite", "favarit": "favourite",
+})
+
+
 def fix_roman(words: list[str]) -> list[str]:
     return [ROMAN_FIXES.get(w.lower(), w) if w.isascii() else w for w in words]
 
@@ -561,7 +578,15 @@ APPS = {"swiggy": {"swiggy", "swigy", "swigi", "sviggy", "swiggi"}, "zomato": {"
         "redbus": {"redbus", "redbuslo"}, "irctc": {"irctc"}, "bookmyshow": {"bookmyshow", "bookmaisho", "bukmaisho"},
         "youtube": {"youtube", "yutub", "yutyub", "youtub", "yutyublo", "youtubelo"},
         "whatsapp": {"whatsapp", "watsap", "vatsap", "whatsap", "watsapp"}, "gmail": {"gmail", "jimail"},
-        "instagram": {"instagram", "insta"}, "netflix": {"netflix"}, "hotstar": {"hotstar"}, "chrome": {"chrome"}}
+        "instagram": {"instagram", "insta"}, "netflix": {"netflix"}, "hotstar": {"hotstar"}, "chrome": {"chrome"},
+        # websites the any-website helper handles (as the speech model writes them in Telugu/Hindi/Kannada script)
+        "myntra": {"myntra", "mintra", "mintraa", "mynthra", "minthra", "myntraa"},
+        "nykaa": {"nykaa", "nyka", "naika", "naikaa", "nayka", "naykaa", "naayika", "nayaka", "nyaka", "naayaka"},
+        "spotify": {"spotify", "spotifai", "spatifai", "spotifi", "spotifay", "sportifai", "sportify", "sportifa", "spotifaa",
+                    "spotifaiya", "sportifaiya", "spotifaya"},
+        "meesho": {"meesho", "misho", "meeshow"}, "ajio": {"ajio", "ajiyo", "ajeo"},
+        "makemytrip": {"makemytrip", "mekmaitrip", "makemaitrip"}, "jiosaavn": {"jiosaavn", "saavn", "saavan", "jiosavan"},
+        "wikipedia": {"wikipedia", "vikipidia", "wikipidia", "vikipediya"}}
 _APP_WORD = {v: k for k, vs in APPS.items() for v in vs}
 
 
@@ -625,6 +650,70 @@ def media_query(text: str) -> str:
     """A YouTube search in Roman letters ("అరిజిత్ సింగ్ పాటలు" -> "arijit sing songs"): native script searches badly."""
     words = [romanize(w).lower() for w in clean_words(text)]
     return " ".join("songs" if w in SONG_WORDS else w for w in words).strip()
+
+
+# "search", "vetuku", "khojo", "hudku" ... and the verbs and little words around a search or a song request
+SEARCH_WORDS = {"search", "serch", "sarch", "searchu", "vetuku", "vethuku", "vetakandi", "khojo", "khoj",
+                "dhundo", "dhoondo", "dhundho", "hudku", "huduku", "hudki", "find"}     # not "show" (chupinchu, dikhao)
+PLAY_WORDS = {"play", "plei", "ple", "bajao", "bajavo", "bajaao", "bajaa", "chalao", "chalaavo", "haaku", "haku",
+              "vinipinchu", "pettu", "start"}
+MEDIA_APPS = {"youtube", "spotify", "jiosaavn"}
+SHOP_APPS = {"myntra", "nykaa", "meesho", "ajio", "amazon", "flipkart"}
+_FILLER = {"lo", "loo", "mein", "me", "mai", "alli", "nalli", "ke", "ki", "ka", "ku", "kosam", "chey", "cheyi", "cheyyi",
+           "cheyandi", "karo", "kar", "kardo", "karna", "maadi", "madi", "maado", "do", "please", "plz", "and", "the",
+           "on", "in", "for", "a", "an", "naku", "mujhe", "nanage", "ok", "okay", "aur", "men", "mem", "dalli", "nalli"}
+
+
+def _bare(w: str) -> str:
+    return romanize(w).lower().strip(".,!?")
+
+
+# Things bought in shops, not delivered from restaurants or grocery apps
+PRODUCT_WORDS = {"shoe", "shoes", "shirt", "shirts", "tshirt", "tshirts", "jeans", "saree", "sarees", "kurti", "kurta",
+                 "dress", "watch", "bag", "bags", "phone", "mobile", "cover", "case", "charger", "lipstick", "perfume",
+                 "headphones", "earbuds", "laptop", "sunglasses", "sneakers", "slippers", "sandals", "jacket", "toys",
+                 "toy", "trousers", "pant", "pants", "shorts", "wallet", "belt", "cap", "kajal", "foundation", "makeup"}
+
+
+def is_product(name: str | None) -> bool:
+    return bool(name) and any(w in PRODUCT_WORDS for w in name.lower().split())
+
+
+def search_request(words: list[str]) -> bool:
+    return any(_bare(w) in SEARCH_WORDS for w in words)
+
+
+def play_request(words: list[str]) -> bool:
+    """"arijit songs play cheyi", "gaane bajao" (also heard as "bachao" next to a song word), "spotify lo ... play"."""
+    low = [_bare(w) for w in words]
+    songs = any(w in SONG_WORDS or w in ("song", "songs") for w in low)
+    glued = any(w.startswith(("ple", "play")) and w[3:].startswith(("ma", "m", "chey", "kar")) or
+                w.startswith("play") and len(w) > 5 for w in low)          # "plemade" = play maadi
+    verb = any(w in PLAY_WORDS for w in low) or (songs and ("bachao" in low or glued))
+    return verb and (songs or app_named(words) in MEDIA_APPS)
+
+
+# Colours said in Telugu / Kannada / Hindi, for shop searches ("kappu shoes" -> "black shoes")
+COLOURS = {"nalla": "black", "nallani": "black", "nalupu": "black", "kappu": "black", "kaala": "black", "kaali": "black",
+           "kale": "black", "tella": "white", "tellani": "white", "bili": "white", "bilupu": "white", "safed": "white",
+           "erra": "red", "errani": "red", "kempu": "red", "laal": "red", "lal": "red", "neeli": "blue", "neelam": "blue",
+           "nili": "blue", "pacha": "green", "pachha": "green", "hasiru": "green", "hara": "green", "pasupu": "yellow",
+           "haladi": "yellow", "peela": "yellow"}
+
+
+def rest_words(words: list[str], app: str | None) -> str:
+    """What is left once the app, the verbs and the little words are taken out: the thing to search or play.
+    "మింత్రాలో బ్లాక్ షూస్ సెర్చ్ చేయి" -> "black shoes"."""
+    out = []
+    for w in words:
+        b = _bare(w)
+        if (app_named([w]) or b in _FILLER or b in SEARCH_WORDS or b in PLAY_WORDS or b == "bachao"
+                or (b.startswith(("ple", "play")) and len(b) > 4)):
+            continue
+        out.append(COLOURS.get(b, b))
+    if out and app is None and len(out) > 1 and out[0].endswith(("lo", "mein")):
+        out = out[1:]                       # "<a site we didn't recognise> lo black shoes": the site, not the thing
+    return " ".join(out).strip()
 
 
 def wants_open(words: list[str]) -> bool:

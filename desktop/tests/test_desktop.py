@@ -304,3 +304,13 @@ def test_any_website_helper_planning():
     assert planner.plan("PLAY_MEDIA", {"media_query": "arijit songs"}, None, "arijit songs play", agent=True)["site"] == "youtube"
     c = planner.agent_task("play arijit songs", "youtube", "https://www.youtube.com/", continue_id="abc")
     assert c["continue_id"] == "abc" and c["final"] is None
+
+
+def test_understood_app_picks_the_site_and_its_search_page():
+    t = planner.plan("SHOP_ONLINE", {"items": [{"name": "black shoes", "quantity": 1}], "app": "myntra"}, None,
+                     "మింత్రాలో బ్లాక్‌ షూస్‌ సెర్చ్‌ చేయి mintralo blak shus serch cheyi", agent=True)
+    assert t["action"] == "agent" and t["url"] == "https://www.myntra.com/black-shoes" and "black shoes" in t["goal"]
+    t = planner.plan("SHOP_ONLINE", {"items": [{"name": "black shoes", "quantity": 1}], "app": "myntra"}, None, "x")
+    assert t["simple"] and t["url"] == "https://www.myntra.com/black-shoes"          # without the helper: results page
+    t = planner.plan("PLAY_MEDIA", {"media_query": "arjit sinh songs", "app": "spotify"}, None, "x", agent=True)
+    assert t["site"] == "spotify" and t["url"].startswith("https://open.spotify.com/search/")
