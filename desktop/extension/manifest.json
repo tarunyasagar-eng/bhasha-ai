@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BHASHA AI voice assistant",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Carries out BHASHA AI voice requests in your own Chrome: scripted for Swiggy, Zomato, Blinkit, Zepto, Flipkart, Uber, redBus, IRCTC, BookMyShow and YouTube, and on other websites with the any-website helper. It acts only in tabs it opened for a request and stops before the final pay, book or send button, which you press yourself.",
   "permissions": [
     "tabs",

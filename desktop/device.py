@@ -12,6 +12,16 @@ import subprocess
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 VK = {"up": 0xAF, "down": 0xAE, "mute": 0xAD}           # VK_VOLUME_UP / DOWN / MUTE
+MEDIA_VK = {"pause": 0xB3, "resume": 0xB3, "next": 0xB0}  # VK_MEDIA_PLAY_PAUSE / NEXT_TRACK (Chrome obeys these)
+
+
+def media_key(action: str) -> bool:
+    """The keyboard's media key, for when the Chrome extension is not connected. Play/pause is a toggle."""
+    vk = MEDIA_VK.get(action)
+    if vk is None:
+        return False
+    _key(vk)
+    return True
 APPS = {   # spoken name -> command (only built-in or commonly installed programs; nothing that changes the system)
     "notepad": ["notepad.exe"], "calculator": ["calc.exe"], "calc": ["calc.exe"], "paint": ["mspaint.exe"],
     "chrome": ["cmd", "/c", "start", "", "chrome"], "file explorer": ["explorer.exe"], "explorer": ["explorer.exe"],

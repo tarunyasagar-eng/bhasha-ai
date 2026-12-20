@@ -269,6 +269,12 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
     elif (not confirming and lexicon.movie_request(rom)
           and label not in ("CHECK_STATUS", "CANCEL_BOOKING", "AFFIRM", "DENY", "SET_REMINDER")):
         act, intent, label = "new_request", "BOOK_MOVIE", "BOOK_MOVIE"
+    elif not confirming and lexicon.media_control(rom):
+        # "arijit singh ke gaane band karo", "paata aapu", "next song": control what is playing
+        act, intent, label = "new_request", "DEVICE_CONTROL", "DEVICE_CONTROL"
+        rule = ("media", lexicon.media_control(rom))
+    elif not confirming and label == "NAVIGATE" and lexicon.ride_request(rom):
+        act, intent, label = "new_request", "BOOK_RIDE", "BOOK_RIDE"      # "iruva jaagadinda airport ge cab book maadi"
     elif not confirming and lexicon.play_request(rom) and label not in ("CANCEL_BOOKING", "SET_REMINDER", "SEND_MESSAGE"):
         # "spotify lo arijit songs play cheyi", "arijit singh ke gaane bajao" (heard "bachao"): play, whatever else
         # the model thought (it read these as a trip or a food order).
@@ -339,14 +345,17 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
         # "naa location nunchi X ki auto", "illinda X ge", or no pickup at all: start from where the user is.
         frm = (slots.get("from_location") or "").lower()
         here_said = lexicon.is_here(" ".join(rom)) and (not frm or frm in lexicon.HERE_LEFTOVERS or lexicon.is_here(frm))
-        if here_said or lexicon.is_here(frm) or (not frm and slots.get("to_location")):
+        heard_here = frm in ("jagad", "jaagad", "sagad", "jaaga", "jaga")      # "<misheard iruva> jaagadinda"
+        if here_said or heard_here or lexicon.is_here(frm) or (not frm and slots.get("to_location")):
             slots["from_location"] = lexicon.HERE if intent == "BOOK_RIDE" else None
         if lexicon.is_here(slots.get("to_location")):
             slots["to_location"] = None
     if rule:                                     # decided from the words above: take the slots from the words too
         what = lexicon.rest_words(rom, rule[1] or app)
         slots = {k: None for k in slots}
-        if rule[0] == "play":
+        if rule[0] == "media":
+            slots.update(app=app if app in lexicon.MEDIA_APPS else "youtube", device_action=rule[1])
+        elif rule[0] == "play":
             slots.update(media_query=lexicon.media_query(what) or "songs", app=rule[1])
         else:
             slots.update(items=[{"name": what, "quantity": 1}] if what else [], app=app)
@@ -354,7 +363,7 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
         slots["app"] = app
     if intent == "BOOK_MOVIE" and slots.get("media_query"):
         slots["media_query"] = None              # "em sinimalu" is the question, not a search
-    if intent == "DEVICE_CONTROL":
+    if intent == "DEVICE_CONTROL" and not (rule and rule[0] == "media"):
         slots["device_action"] = lexicon.device_action(words) or ("open" if slots.get("app") else None)
     if act == "confirm" and pending:
         slots = pending["slots"]

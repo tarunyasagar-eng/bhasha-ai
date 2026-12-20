@@ -436,6 +436,12 @@ class App:
         kind = task["kind"]
         if kind == "none":
             return self._say(task.get("say", "not_understood"))
+        if kind == "media":
+            if self.bridge.send({"type": "media", "action": task["action"]}):
+                self.log(f"→ media: {task['action']}")
+                return                                   # the extension answers with media_done
+            ok = device.media_key(task["action"])
+            return self._say("media_" + task["action"] if ok else "device_failed", what=task["action"])
         if kind == "windows":
             if task.get("action") == "device":
                 ok, what = device.run(task.get("setting"), task.get("device_action"), task.get("app"))
@@ -493,6 +499,15 @@ class App:
             return
         if m.get("type") == "agent_step":
             return self._agent_step(m)
+        if m.get("type") == "media_done":
+            n, action = m.get("count", 0), m.get("action", "pause")
+            self.log(f"   media {action}: {n} player(s)")
+            if n:
+                return self._say("media_" + action)
+            if action == "pause":
+                return self._say("media_none")
+            device.media_key(action)                     # nothing found in Chrome tabs: try the media key
+            return self._say("media_" + action)
         task = self.tasks.get(m.get("id"), {})
         if m.get("type") == "progress":
             detail = m.get("detail")

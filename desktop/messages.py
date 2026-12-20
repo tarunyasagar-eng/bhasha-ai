@@ -48,6 +48,19 @@ M = {
         "en": "Playing on YouTube: {what}", "hi": "YouTube पर चल रहा है: {what}",
         "te": "YouTube లో play అవుతోంది: {what}", "kn": "YouTube ಅಲ್ಲಿ play ಆಗ್ತಿದೆ: {what}",
     },
+    "media_pause": {
+        "en": "Paused.", "hi": "रोक दिया।", "te": "ఆపేశాను.", "kn": "ನಿಲ್ಲಿಸಿದೆ.",
+    },
+    "media_resume": {
+        "en": "Playing again.", "hi": "फिर से चला दिया।", "te": "మళ్ళీ play చేశాను.", "kn": "ಮತ್ತೆ play ಮಾಡಿದೆ.",
+    },
+    "media_next": {
+        "en": "Next one.", "hi": "अगला चला दिया।", "te": "తర్వాతది పెట్టాను.", "kn": "ಮುಂದಿನದು ಹಾಕಿದೆ.",
+    },
+    "media_none": {
+        "en": "Nothing is playing in Chrome.", "hi": "Chrome में कुछ नहीं चल रहा।",
+        "te": "Chrome లో ఏమీ play అవ్వట్లేదు.", "kn": "Chrome ಅಲ್ಲಿ ಏನೂ play ಆಗ್ತಿಲ್ಲ.",
+    },
     "agent_done": {
         "en": "Done on {site}.", "hi": "{site} पर हो गया।", "te": "{site} లో అయిపోయింది.", "kn": "{site} ಅಲ್ಲಿ ಆಯ್ತು.",
     },

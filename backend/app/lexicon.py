@@ -585,7 +585,8 @@ APPS = {"swiggy": {"swiggy", "swigy", "swigi", "sviggy", "swiggi"}, "zomato": {"
         "uber": {"uber", "ubar", "ubarlo", "uberlo", "oober"}, "ola": {"ola"}, "rapido": {"rapido", "rapidolo"},
         "amazon": {"amazon", "amezan", "amejan", "amazan"}, "flipkart": {"flipkart", "flipcart", "fipkart"},
         "redbus": {"redbus", "redbuslo"}, "irctc": {"irctc"}, "bookmyshow": {"bookmyshow", "bookmaisho", "bukmaisho"},
-        "youtube": {"youtube", "yutub", "yutyub", "youtub", "yutyublo", "youtubelo"},
+        "youtube": {"youtube", "yutub", "yutyub", "youtub", "yutyublo", "youtubelo", "tyup", "tyub", "yutyup", "utube",
+                    "yuttub", "yuutyub", "yutyubu"},
         "whatsapp": {"whatsapp", "watsap", "vatsap", "whatsap", "watsapp"}, "gmail": {"gmail", "jimail"},
         "instagram": {"instagram", "insta"}, "netflix": {"netflix"}, "hotstar": {"hotstar"}, "chrome": {"chrome"},
         # websites the any-website helper handles (as the speech model writes them in Telugu/Hindi/Kannada script)
@@ -640,10 +641,12 @@ MEDIA_WORDS = {"youtube", "song", "songs", "paata", "paatalu", "pata", "patalu",
 
 HERE = "Current location"
 _HERE_RE = re.compile(r"\b(my|naa|na|mera|meri|nanna|current|present)\s*(current\s*)?(location|lokeshan|lokation|place)\b|"
-                      r"\b(ikkad[ai]|ikkadi|ikkadin|illi|illinda|illiind|yahan|yaha|idhar|here)\b", re.I)
+                      r"\b(ikkad[ai]|ikkadi|ikkadin|illi|illinda|illiind|yahan|yaha|idhar|here)\b|"
+                      r"\b(iruva|illiruva|irodu|iro)\s+(j|s)a+ga\w*|\bunna\s+cho+t[ua]\w*|\bjahan\s+(main\s+)?h[uo]o?n", re.I)
 
 
-HERE_LEFTOVERS = {"location", "lokeshan", "ill", "illi", "ikkada", "ikkadi", "yahan", "yaha", "here", "current location"}
+HERE_LEFTOVERS = {"location", "lokeshan", "ill", "illi", "ikkada", "ikkadi", "yahan", "yaha", "here", "current location",
+                  "jagad", "jaagad", "sagad", "jaga", "jaaga", "chotu", "unna chotu", "vahan", "jahan"}
 
 
 def is_here(text: str | None) -> bool:
@@ -670,7 +673,7 @@ MEDIA_APPS = {"youtube", "spotify", "jiosaavn"}
 SHOP_APPS = {"myntra", "nykaa", "meesho", "ajio", "amazon", "flipkart"}
 _FILLER = {"lo", "loo", "mein", "me", "mai", "alli", "nalli", "ke", "ki", "ka", "ku", "kosam", "chey", "cheyi", "cheyyi",
            "cheyandi", "karo", "kar", "kardo", "karna", "maadi", "madi", "maado", "do", "please", "plz", "and", "the",
-           "on", "in", "for", "a", "an", "naku", "mujhe", "nanage", "ok", "okay", "aur", "men", "mem", "dalli", "nalli"}
+           "on", "in", "for", "a", "an", "naku", "mujhe", "nanage", "ok", "okay", "aur", "men", "mem", "dalli", "nalli", "par", "pe", "mein"}
 
 
 def _bare(w: str) -> str:
@@ -686,6 +689,39 @@ PRODUCT_WORDS = {"shoe", "shoes", "shirt", "shirts", "tshirt", "tshirts", "jeans
 
 def is_product(name: str | None) -> bool:
     return bool(name) and any(w in PRODUCT_WORDS for w in name.lower().split())
+
+
+STOP_WORDS = {"stop", "stap", "istop", "band", "bandh", "banda", "pand", "bando", "aapu", "apu", "aapandi", "apandi",
+              "apeyi", "aapeyi", "apey", "nilisu", "nillisu", "nilsi", "nilsu", "ruko", "roko", "rok", "pause", "poj", "pauz",
+              "paas"}
+NEXT_WORDS = {"next", "nekst", "agla", "agala", "agle", "agli", "mundina", "mundhina", "taruvata", "taruvati", "skip"}
+RESUME_WORDS = {"resume", "rejyum", "continue", "kantinyu", "malli", "phir", "firse", "phirse"}
+_MEDIA_CONTEXT = {"video", "vidiyo", "music", "myujik", "song", "songs", "youtube", "spotify", "jiosaavn", "gaana", "gana",
+                  "gaane", "gane", "pata", "paata", "patalu", "paatalu", "haadu", "hadu", "sangeet", "playing"}
+
+
+def media_control(words: list[str]) -> str | None:
+    """"gaane band karo", "paata aapu", "haadu nillisu", "video pause", "next song", "resume music": 'pause', 'next'
+    or 'resume'. Only with a song / video / music word, so "order band karo" is not read as music."""
+    low = [_bare(w) for w in words]
+    if not any(w in _MEDIA_CONTEXT or app_named([w]) in MEDIA_APPS for w in low):
+        return None
+    if any(w in STOP_WORDS for w in low):
+        return "pause"
+    if any(w in NEXT_WORDS for w in low):
+        return "next"
+    if any(w in RESUME_WORDS for w in low):
+        return "resume"
+    return None
+
+
+RIDE_VEHICLES = {"cab", "car", "auto", "taxi", "bike", "uber", "ola", "rapido", "autorickshaw"}
+
+
+def ride_request(words: list[str]) -> bool:
+    """"... airport ge cab book maadi": a vehicle and "book" together is a ride, not directions."""
+    low = {_bare(w) for w in words}
+    return bool(low & RIDE_VEHICLES) and bool(low & {"book", "bukk", "buk", "bukku", "booking"})
 
 
 def search_request(words: list[str]) -> bool:
@@ -901,7 +937,8 @@ def yes_no(words: list[str]) -> str | None:
 # "charminar nunchi kukatpalliki oka cab book cheyandi".
 _SCRIPT_OF = {"kn": "kannada", "te": "telugu", "hi": "devanagari"}
 LOANWORDS = {
-    "kyab": "cab", "kyaab": "cab", "kab": "cab", "kyap": "cab", "kyaap": "cab", "kyabu": "cab", "kaib": "cab", "buk": "book", "bukk": "book", "tiket": "ticket", "tikat": "ticket",
+    "kyab": "cab", "kyaab": "cab", "kab": "cab", "kyap": "cab", "kyaap": "cab", "kyabu": "cab", "kaib": "cab", "kaip": "cab",
+    "kaipp": "cab", "kyar": "car", "kyaru": "car", "kaar": "car", "buk": "book", "bukk": "book", "tiket": "ticket", "tikat": "ticket",
     "ardr": "order", "ardra": "order", "odar": "order", "kanfarm": "confirm", "kanfarmu": "confirm", "konfarm": "confirm",
     "kanfirm": "confirm", "pyaket": "packet", "rimaindar": "reminder", "remaindar": "reminder", "maindar": "reminder",
     "tikkettu": "ticket", "tiketu": "ticket", "metro": "metro", "metro": "metro", "mettro": "metro", "oto": "auto",

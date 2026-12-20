@@ -309,6 +309,11 @@ def _plan(intent: str, slots: dict, last_site: str | None = None, text: str = ""
     if intent == "DEVICE_CONTROL":
         if not (s.get("setting") or s.get("app")):
             return {"kind": "none", "say": "not_understood"}
+        if s.get("device_action") in ("pause", "resume", "next"):
+            # "gaane band karo": pause what is playing in YouTube / Spotify / JioSaavn tabs (Chrome extension), or the
+            # Windows media keys when the extension is not there
+            return {"kind": "media", "action": s["device_action"], "app": s.get("app") or "youtube",
+                    "summary": f"{s['device_action']} {s.get('app') or 'music'}"}
         site = open_site(s.get("app"), s.get("device_action"))
         if site:
             return site

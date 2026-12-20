@@ -314,3 +314,9 @@ def test_understood_app_picks_the_site_and_its_search_page():
     assert t["simple"] and t["url"] == "https://www.myntra.com/black-shoes"          # without the helper: results page
     t = planner.plan("PLAY_MEDIA", {"media_query": "arjit sinh songs", "app": "spotify"}, None, "x", agent=True)
     assert t["site"] == "spotify" and t["url"].startswith("https://open.spotify.com/search/")
+
+
+def test_pause_music_is_a_media_task():
+    t = planner.plan("DEVICE_CONTROL", {"app": "youtube", "device_action": "pause"}, None, "gaane band karo")
+    assert t == {"kind": "media", "action": "pause", "app": "youtube", "summary": "pause youtube"}
+    assert planner.plan("DEVICE_CONTROL", {"setting": "volume", "device_action": "down"}, None, "")["kind"] == "windows"

@@ -23,6 +23,7 @@ function connect() {
   ws.onmessage = ev => {
     let msg; try { msg = JSON.parse(ev.data); } catch { return; }
     if (msg.type === 'task') startTask(msg.id, msg.task);
+    if (msg.type === 'media') mediaControl(msg.action);
     if (msg.type === 'agent_reply') { const reply = agentWaiting.get(msg.req); agentWaiting.delete(msg.req); reply?.(msg.action); }
     if (msg.type === 'ping') send({ type: 'pong' });
   };
@@ -39,6 +40,29 @@ connect();
 const FIRST_STAGE = { order_food: 'search', book_ride: 'products', open_orders: 'orders', order_groceries: 'search:0',
                       bus_search: 'results', train_search: 'search' };
 const SCRIPT = { blinkit: 'grocery.js', zepto: 'grocery.js' };   // site -> script file (default: <site>.js)
+
+// "gaane band karo" / "next song": pause, resume or skip in the music and video tabs that are open.
+const MEDIA_TABS = ['https://www.youtube.com/*', 'https://music.youtube.com/*', 'https://open.spotify.com/*',
+                    'https://www.jiosaavn.com/*'];
+async function mediaControl(action) {
+  let count = 0;
+  const tabs = await chrome.tabs.query({ url: MEDIA_TABS }).catch(() => []);
+  // resume / next: only the tab that was playing last (the audible one, else the most recent)
+  const pick = action === 'pause' ? tabs : tabs.sort((a, b) => (b.audible - a.audible) || (b.lastAccessed - a.lastAccessed)).slice(0, 1);
+  for (const t of pick) {
+    try {
+      const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: t.id }, args: [action], func: act => {
+        const media = [...document.querySelectorAll('video, audio')];
+        if (act === 'pause') { const on = media.filter(m => !m.paused); on.forEach(m => m.pause()); return on.length; }
+        if (act === 'resume') { const m = media.find(x => x.paused && x.currentTime > 0) || media[0]; if (!m) return 0; m.play(); return 1; }
+        const next = document.querySelector('.ytp-next-button, [data-testid=control-button-skip-forward], .c-player__btn--next, [aria-label*="Next" i]');
+        if (!next) return 0; next.click(); return 1;
+      } });
+      count += result || 0;
+    } catch { /* tab not ready or not allowed: skip it */ }
+  }
+  send({ type: 'media_done', action, count });
+}
 
 async function runIn(tabId, job, stage) {
   const file = stage === 'agent' ? 'agent.js' : (SCRIPT[job.task.site] || `${job.task.site}.js`);

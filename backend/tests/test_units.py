@@ -386,3 +386,24 @@ def test_fourth_run_cab_heard_as_kyap_and_hindi_plural_biryani():
     items = _u("एक मासाला दोषा और दो बीरजानिया ऑर्डर करो")["slots"]["items"]
     assert items == [{"name": "masala dosa", "quantity": 1}, {"name": "biryani", "quantity": 2}]
     assert not _u("బుక్ మై షో లో ఏం సినిమాలు ఉన్నాయి")["slots"].get("media_query")
+
+
+# -- fifth test run, 20 Dec: stop the song, "from where I am" in Kannada, cab heard as kaip/car ---------------
+def test_stop_next_resume_music_in_four_languages():
+    for text, action in [("एल्जिट सिंह की गाने बंद करो", "pause"), ("प्रचेत सिंह के गाने पंद करो", "pause"), ("పాట ఆపు", "pause"),
+                         ("ಹಾಡು ನಿಲ್ಲಿಸು", "pause"), ("video pause cheyi", "pause"), ("अगला गाना बजाओ", "next"),
+                         ("next song play cheyi", "next"), ("music resume karo", "resume")]:
+        f = _u(text)
+        assert f["intent"] == "DEVICE_CONTROL" and f["slots"]["device_action"] == action, text
+    assert _u("order band karo")["intent"] == "CANCEL_BOOKING"          # no song word: not music
+    assert _u("wifi band karo")["slots"]["setting"] == "wifi"
+
+
+def test_kannada_from_where_i_am_and_cab_spellings():
+    for text in ("ಇರುವ ಜಾಗದಿಂದ ಏರ್ಪೋರ್ಟ್ಗೆ ಕ್ಯಾಬ್ ಬುಕ್ ಮಾಡಿ", "ಇರುವ ಸಾಗದಿಂದ ಏರ್ಪೋರ್ಡ್ಗೆ ಕ್ಯಾಬ್ ಬುಕ್ ಮಾಡಿ"):
+        f = _u(text)
+        assert f["intent"] == "BOOK_RIDE" and f["slots"]["from_location"] == "Current location", text
+        assert f["slots"]["to_location"] == "Airport" and f["slots"]["vehicle_type"] == "cab"
+    assert _u("यहां से चार्मिनार तक कैप बुक करो")["slots"]["vehicle_type"] == "cab"
+    assert _u("ಬಾ ಜಾಗದಿಂದ ಕ್ಯಾರ್ ಬುಕ್ ಮಾಡಿ")["slots"]["from_location"] == "Current location"
+    assert _u("त्यूप पर अर्चित सिंह के गाने बजाओ")["slots"]["media_query"] == "archit sinh songs"
