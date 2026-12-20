@@ -212,7 +212,8 @@ def test_shopping_goes_to_flipkart_and_amazon_only_opens_the_search():
 def test_movie_message_and_media_plans():
     m = planner.plan("BOOK_MOVIE", {"movie": "Dune Part Three"})
     assert m["site"] == "bookmyshow" and m["url"].endswith("/explore/movies-" + planner.CITY)
-    assert planner.plan("BOOK_MOVIE", {}) == {"kind": "none", "say": "which_movie"}
+    listing = planner.plan("BOOK_MOVIE", {})      # "em cinema undi": what is playing
+    assert listing["site"] == "bookmyshow" and listing["simple"] and listing["url"].endswith("movies-" + planner.CITY)
     planner.CONTACTS = {"amma": "919876543210"}
     w = planner.plan("SEND_MESSAGE", {"contact": "Amma", "message_text": "late avthanu"})
     assert w["url"].startswith("https://web.whatsapp.com/send?phone=919876543210&text=late") and w["final"] is None
@@ -271,3 +272,8 @@ def test_open_notepad_and_volume_stay_windows_actions():
     assert planner.plan("DEVICE_CONTROL", {"app": "notepad", "device_action": "open"})["kind"] == "windows"
     assert planner.plan("DEVICE_CONTROL", {"setting": "volume", "device_action": "down"})["kind"] == "windows"
     assert planner.plan("DEVICE_CONTROL", {"app": "youtube", "device_action": "close"})["kind"] == "windows"
+
+
+def test_milk_packets_go_to_blinkit():
+    t = planner.plan("ORDER_DELIVERY", {"items": [{"name": "milk", "quantity": 2}]})
+    assert t["site"] == "blinkit" and t["items"][0]["query"] == "milk"

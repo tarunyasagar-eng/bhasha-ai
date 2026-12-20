@@ -257,8 +257,9 @@ def plan(intent: str, slots: dict, last_site: str | None = None, text: str = "")
         return _shop(s, text)
 
     if intent == "BOOK_MOVIE":
-        if not s.get("movie"):
-            return {"kind": "none", "say": "which_movie"}
+        if not s.get("movie"):                   # "em cinema undi": show what is playing in the user's city
+            return {"kind": "browser", "site": "bookmyshow", "action": "open", "final": None, "simple": True,
+                    "url": f"https://in.bookmyshow.com/explore/movies-{CITY}", "summary": "movies showing now"}
         return {"kind": "browser", "site": "bookmyshow", "action": "movie", "stage": "list",
                 "url": f"https://in.bookmyshow.com/explore/movies-{CITY}", "movie": s["movie"],
                 "final": FINAL_BUTTONS["bookmyshow"], "summary": s["movie"]}

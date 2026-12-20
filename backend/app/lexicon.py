@@ -228,7 +228,12 @@ PEOPLE = {"obba": 1, "obbaru": 1, "okaru": 1, "ibbaru": 2, "iddaru": 2, "mugguru
 
 
 # Food and grocery names, written however the speech model spells them ("filtar coffee", "kesaribat", "haliyu").
-DISHES = ["dosa", "masala dosa", "set dosa", "rava idli", "idli", "vada", "biryani", "chicken biryani", "veg biryani",
+DISHES = ["dosa", "masala dosa", "plain dosa", "onion dosa", "ghee roast", "mysore masala dosa", "pesarattu",
+          "uttapam", "puri", "poori", "chole bhature", "pav bhaji", "vada pav", "dhokla", "thali", "meals", "curd rice",
+          "lemon rice", "tamarind rice", "pulihora", "sambar rice", "mirchi bajji", "punugulu", "bonda", "haleem",
+          "shawarma", "momos", "sandwich", "pasta", "chicken 65", "tandoori chicken", "butter chicken", "kebab",
+          "chicken curry", "fish curry", "egg curry", "egg fried rice", "jalebi", "gulab jamun", "rasmalai", "kulfi",
+          "milkshake", "juice", "cold coffee", "badam milk", "mysore pak", "dal makhani", "rajma chawal", "kadai paneer", "set dosa", "rava idli", "idli", "vada", "biryani", "chicken biryani", "veg biryani",
           "mutton biryani", "filter coffee", "coffee", "tea", "chai", "pizza", "burger", "bread", "curd", "paneer butter masala",
           "samosa", "paratha", "aloo paratha", "rice", "water bottle", "fried rice", "noodles", "pongal", "upma",
           "kesari bath", "bisi bele bath", "parotta", "gobi manchurian", "lassi", "butter naan", "dal", "chapati",
@@ -236,7 +241,39 @@ DISHES = ["dosa", "masala dosa", "set dosa", "rava idli", "idli", "vada", "birya
 GROCERY_WORDS = {"haalu": "milk", "halu": "milk", "paalu": "milk", "palu": "milk", "doodh": "milk", "dudh": "milk",
                  "mosaru": "curd", "perugu": "curd", "dahi": "curd", "motte": "eggs", "guddu": "eggs", "anda": "eggs",
                  "ande": "eggs", "aata": "atta", "sakkare": "sugar", "chini": "sugar", "cheeni": "sugar",
-                 "chay": "chai", "chaay": "chai", "chaai": "chai", "kaapi": "coffee", "kapi": "coffee"}
+                 "chay": "chai", "chaay": "chai", "chaai": "chai", "kaapi": "coffee", "kapi": "coffee",
+                 # milk & dairy
+                 "paala": "milk", "pala": "milk", "paal": "milk", "haala": "milk", "doodh packet": "milk",
+                 "milk packet": "milk", "venna": "butter", "benne": "butter", "makhan": "butter", "neyyi": "ghee",
+                 "tuppa": "ghee", "ghee": "ghee", "paneer": "paneer", "majjiga": "buttermilk", "majjige": "buttermilk",
+                 "chaas": "buttermilk", "gudlu": "eggs", "guddulu": "eggs", "mottegalu": "eggs",
+                 # staples
+                 "biyyam": "rice", "akki": "rice", "chawal": "rice", "uppu": "salt", "namak": "salt", "nune": "oil",
+                 "enne": "oil", "tel": "oil", "pappu": "dal", "bele": "dal", "daal": "dal", "chakkera": "sugar",
+                 "godhuma pindi": "atta", "godhi hittu": "atta", "rava": "rava", "ravva": "rava", "sooji": "rava",
+                 "maida": "maida", "besan": "besan", "senaga pindi": "besan", "kadale hittu": "besan",
+                 "atukulu": "poha", "avalakki": "poha", "poha": "poha", "ragi": "ragi", "jonna": "jowar",
+                 # vegetables & fruit
+                 "ullipaya": "onion", "ullipayalu": "onion", "eerulli": "onion", "pyaz": "onion", "pyaaz": "onion",
+                 "tamatar": "tomato", "tamata": "tomato", "tomatolu": "tomato", "aloo": "potato", "alu": "potato",
+                 "bangaladumpa": "potato", "aalugadde": "potato", "kooragayalu": "vegetables", "kuragayalu": "vegetables",
+                 "tarkari": "vegetables", "sabzi": "vegetables", "sabji": "vegetables", "pandlu": "fruits",
+                 "hannu": "fruits", "phal": "fruits", "aratipandu": "banana", "arati": "banana", "balehannu": "banana",
+                 "kela": "banana", "kele": "banana", "nimmakaya": "lemon", "nimbe": "lemon", "nimbu": "lemon",
+                 "allam": "ginger", "shunti": "ginger", "adrak": "ginger", "vellulli": "garlic", "bellulli": "garlic",
+                 "lahsun": "garlic", "pachimirchi": "green chilli", "menasinakai": "green chilli", "mirchi": "green chilli",
+                 "kothimeera": "coriander", "kottimeera": "coriander", "kothambari": "coriander", "dhaniya": "coriander",
+                 "pudina": "mint", "carrot": "carrot", "beans": "beans", "palak": "spinach", "palakura": "spinach",
+                 "bendakaya": "okra", "bhindi": "okra", "vankaya": "brinjal", "badanekai": "brinjal", "baingan": "brinjal",
+                 "kobbari": "coconut", "tengina": "coconut", "nariyal": "coconut", "mamidi": "mango", "aam": "mango",
+                 # everyday packets
+                 "biskettu": "biscuits", "biscuit": "biscuits", "biskit": "biscuits", "bread packet": "bread",
+                 "maggi": "maggi", "chips": "chips", "soap": "soap", "sabbu": "soap", "sabun": "soap",
+                 "shampoo": "shampoo", "toothpaste": "toothpaste", "neellu": "water bottle", "neeru": "water bottle",
+                 "pani": "water bottle", "water": "water bottle"}
+# Pack words that the speech model glues onto the item ("palapyaket" = paala + packet).
+PACK_WORDS = ("pyaketlu", "paketlu", "packets", "pyakets", "pakets", "pyaket", "paket", "packet", "pyakett", "pack",
+              "bottle", "botlu", "kg", "kilo", "litre", "liter", "lit")
 
 # Roman-letter spellings of command words as people type / speech models write them. Only unambiguous ones:
 # "kab" (Hindi "when") and "bas" (Hindi "enough") are left alone.
@@ -274,6 +311,10 @@ def item(name: str) -> str:
     low = raw.lower()
     if low in GROCERY_WORDS:
         return GROCERY_WORDS[low]
+    for pack in PACK_WORDS:                     # "palapyaket" -> "pala" (+ packet)
+        if low.endswith(pack) and len(low) - len(pack) >= 3:
+            low = low[: -len(pack)]
+            break
     forms = [low] + [low[: -len(e)] for e in ("annu", "nnu", "yu", "vu", "u") if low.endswith(e) and len(low) - len(e) >= 3]
     for f in forms:
         if f in GROCERY_WORDS:
@@ -293,7 +334,18 @@ def item(name: str) -> str:
 
 NATIVE_FOOD = {"ಹಾಲು": "milk", "ಮೊಸರು": "curd", "ಮೊಟ್ಟೆ": "eggs", "ದೋಸೆ": "dosa", "ಇಡ್ಲಿ": "idli", "ವಡೆ": "vada",
                "పాలు": "milk", "పెరుగు": "curd", "గుడ్లు": "eggs", "దోశ": "dosa", "ఇడ్లీ": "idli", "దూధ్": "milk",
-               "दूध": "milk", "दही": "curd", "अंडे": "eggs", "समोसा": "samosa", "चाय": "chai"}
+               "दूध": "milk", "दही": "curd", "अंडे": "eggs", "समोसा": "samosa", "चाय": "chai",
+               "పాల": "milk", "పాల ప్యాకెట్": "milk", "బియ్యం": "rice", "ఉప్పు": "salt", "నూనె": "oil", "పప్పు": "dal",
+               "ఉల్లిపాయలు": "onion", "టమాటాలు": "tomato", "కూరగాయలు": "vegetables", "బ్రెడ్": "bread", "నెయ్యి": "ghee",
+               "ಅಕ್ಕಿ": "rice", "ಉಪ್ಪು": "salt", "ಎಣ್ಣೆ": "oil", "ಬೇಳೆ": "dal", "ಈರುಳ್ಳಿ": "onion", "ತುಪ್ಪ": "ghee",
+               "चावल": "rice", "नमक": "salt", "तेल": "oil", "दाल": "dal", "प्याज़": "onion", "प्याज": "onion",
+               "आटा": "atta", "चीनी": "sugar", "ब्रेड": "bread", "घी": "ghee"}
+
+
+def is_pack_word(name: str) -> bool:
+    """"packet", "pyakest", "bottle": a unit the model tagged as the item ("packet haalu")."""
+    w = romanize(name).lower().strip()
+    return bool(re.fullmatch(r"(p(y)?a(c)?k[ae]?[st]*(s|lu)?t?|packets?|pack|bottles?|botlu|kgs?|kilo|litres?|liters?)", w))
 
 
 def items_from_words(words: list[str]) -> list[dict]:
@@ -308,6 +360,9 @@ def items_from_words(words: list[str]) -> list[dict]:
             if len(low[i:i + n]) < n:
                 continue
             name = GROCERY_WORDS.get(phrase) or NATIVE_FOOD.get(phrase) or (phrase if phrase in DISHES else None)
+            if (not name and n == 1 and phrase.isascii() and phrase.endswith(PACK_WORDS)
+                    and item(phrase) != phrase):
+                name = item(phrase)             # glued to a pack word: "palapyaket" -> milk
             if name:
                 hit = (name, n); break
         if hit:
@@ -466,7 +521,9 @@ ROMAN_MARKERS = {
            "bhaiya", "batao", "kahan", "jaana", "aaj", "subah", "shaam", "do", "log"},
     "te": {"cheyyi", "kavali", "ki", "nunchi", "repu", "undi", "naa", "naaku", "vaddu", "avunu", "sare", "ekkada",
            "vellali", "andi", "gantalaki", "udayam", "chupinchu", "cheyandi", "cheyyandi", "oka", "kavali",
-           "vachindi", "ledu", "enti", "chey", "nundi"},
+           "vachindi", "ledu", "enti", "chey", "nundi", "cheyi", "cheyyandi", "rendu", "moodu", "mudu", "naalugu",
+           "em", "emi", "emaina", "edaina", "unda", "undha", "chudu", "choodu", "pampu", "pettu", "ivvu", "cheppu",
+           "kaavali", "kavalenu", "teppinchu", "vellu", "eppudu", "ela", "inka", "ippudu", "padi"},
 }
 
 
@@ -475,11 +532,73 @@ ROMAN_MARKERS = {
 NEW_TASK_CUES = {
     "youtube", "yutub", "yutyub", "youtub", "whatsapp", "watsap", "vatsap", "whatsap", "watsapp", "message", "mesej",
     "messej", "msg", "sms", "text", "amazon", "amezan", "amejan", "flipkart", "flipcart", "myntra", "meesho",
-    "bookmyshow", "movie", "muvi", "movies", "cinema", "sinima", "film", "picture", "song", "songs", "music", "gaana",
+    "bookmyshow", "movie", "muvi", "movies", "cinema", "sinima", "sinimalu", "cinemalu", "film", "picture", "song", "songs", "music", "gaana",
     "gana", "gaane", "haadu", "haadugalu", "paata", "paatalu", "play", "video", "volume", "voliyum", "awaaz", "aawaz",
     "sound", "saund", "brightness", "braitnes", "wifi", "vaifai", "bluetooth", "blutooth", "notepad", "calculator",
     "calc", "settings", "mute", "myut", "chrome", "paint", "explorer", "camera", "kyamera", "spotify",
 }
+
+
+# Apps people name, with the spellings the speech models write for them. A word that is not listed is matched by
+# its consonants ("billinkid" -> b-l-n-k-t -> blinkit) when that skeleton is long enough to be safe.
+APPS = {"swiggy": {"swiggy", "swigy", "swigi", "sviggy", "swiggi"}, "zomato": {"zomato", "jomato", "zomoto", "jamato"},
+        "blinkit": {"blinkit", "blinkitlo", "blinket", "blinkat", "blinkid", "blinkitt", "billinkid", "bilinkit"},
+        "zepto": {"zepto", "jepto", "zeptolo", "zeppto"}, "instamart": {"instamart"}, "bigbasket": {"bigbasket"},
+        "uber": {"uber", "ubar", "ubarlo", "uberlo", "oober"}, "ola": {"ola"}, "rapido": {"rapido", "rapidolo"},
+        "amazon": {"amazon", "amezan", "amejan", "amazan"}, "flipkart": {"flipkart", "flipcart", "fipkart"},
+        "redbus": {"redbus", "redbuslo"}, "irctc": {"irctc"}, "bookmyshow": {"bookmyshow", "bookmaisho", "bukmaisho"},
+        "youtube": {"youtube", "yutub", "yutyub", "youtub", "yutyublo", "youtubelo"},
+        "whatsapp": {"whatsapp", "watsap", "vatsap", "whatsap", "watsapp"}, "gmail": {"gmail", "jimail"},
+        "instagram": {"instagram", "insta"}, "netflix": {"netflix"}, "hotstar": {"hotstar"}, "chrome": {"chrome"}}
+_APP_WORD = {v: k for k, vs in APPS.items() for v in vs}
+
+
+def _skeleton(w: str) -> str:
+    w = w.lower()
+    for a, b in (("sh", "s"), ("th", "t"), ("dh", "t"), ("d", "t"), ("ph", "f"), ("ck", "k"), ("c", "k"), ("q", "k")):
+        w = w.replace(a, b)
+    w = re.sub(r"[aeiouyhw]", "", w)
+    return re.sub(r"(.)\1+", r"\1", w)
+
+
+_APP_SKEL = {_skeleton(k): k for k in APPS if len(_skeleton(k)) >= 4}
+_POSTPOSITIONS = ("lo", "loo", "ki", "ku", "se", "mein", "alli", "nalli", "ge", "dalli")
+
+
+def app_named(words: list[str], by_sound: bool | None = None) -> str | None:
+    """The app a request names, also when the speech model split or misspelled it ("book mai sholo" -> bookmyshow).
+    Matching by consonants alone ("billinkid" -> blinkit) is used only in "open ..." requests, where an app name is
+    expected: elsewhere it would catch ordinary words ("blanket")."""
+    if by_sound is None:
+        by_sound = wants_open(words)
+    low = [romanize(w).lower().strip(".,!?") for w in words]
+    for n in (3, 2, 1):
+        for i in range(len(low) - n + 1):
+            w = "".join(low[i:i + n])
+            forms = [w] + [w[: -len(p)] for p in _POSTPOSITIONS if w.endswith(p) and len(w) - len(p) >= 4]
+            for f in forms:
+                if f in _APP_WORD:
+                    return _APP_WORD[f]
+                if by_sound and len(f) >= 5 and _skeleton(f) in _APP_SKEL:
+                    return _APP_SKEL[_skeleton(f)]
+    return None
+
+
+OPEN_WORDS = {"open", "opan", "oppen", "kholo", "khol", "teruvu", "terichu", "tegi", "tegeyiri", "launch", "start"}
+MOVIE_WORDS = {"movie", "movies", "muvi", "muvilu", "cinema", "sinima", "sinimalu", "cinemalu", "sinema", "film",
+               "films", "filmlu", "picture", "pikchar", "chitra", "chitragalu"}
+MEDIA_WORDS = {"youtube", "song", "songs", "paata", "paatalu", "pata", "patalu", "gaana", "gaane", "gana", "haadu",
+               "haadugalu", "play", "video", "videos", "trailer", "music"}
+
+
+def wants_open(words: list[str]) -> bool:
+    return any(romanize(w).lower().strip(".,!?") in OPEN_WORDS for w in words)
+
+
+def movie_request(words: list[str]) -> bool:
+    """A question about films showing or booking them ("em cinema undi", "bookmyshow lo sinimalu"), not songs."""
+    low = {romanize(w).lower().strip(".,!?") for w in words}
+    return bool(low & MOVIE_WORDS or app_named(words) == "bookmyshow") and not low & MEDIA_WORDS
 
 
 def new_task_cue(words: list[str]) -> bool:
@@ -522,6 +641,20 @@ def language_scores(words: list[str]) -> dict:
     sc["kn"] = sum(w in KN_WORDS or (len(w) >= 6 and (w.endswith("inda") or (w.endswith("ge") and not w.endswith("nge"))))
                    for w in low if w not in _HI_TE_WORDS)
     return sc
+
+
+TE_ENDINGS = ("cheyi", "cheyyi", "seyyi", "seyi", "cheyandi", "cheyyandi", "chesi", "pettu", "kavali", "kaavali")
+
+
+def sounds_telugu(words: list[str]) -> bool:
+    """Is this (romanised) transcript Telugu? Second opinion for Auto mode: the detector also takes Telugu for
+    Hindi ("masala dosa order cheyi" came back as Hindi)."""
+    low = [w.lower().strip(".,!?") for w in words]
+    te = sum(w in ROMAN_MARKERS["te"] or (len(w) > 6 and w.endswith(TE_ENDINGS)) or w.endswith("lo") and len(w) >= 6
+             for w in low)
+    hi = sum(w in ROMAN_MARKERS["hi"] for w in low if w not in ("ki", "do"))
+    kn = language_scores(words)["kn"]
+    return (te >= 2 and te > max(hi, kn)) or (te >= 1 and hi == 0 and kn == 0)
 
 
 def sounds_kannada(words: list[str]) -> bool:

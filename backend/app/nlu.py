@@ -33,7 +33,7 @@ REQUIRED_SLOTS = {
     "CHECK_STATUS": [],
     "CANCEL_BOOKING": [],
     "SHOP_ONLINE": ["items"],
-    "BOOK_MOVIE": ["movie"],
+    "BOOK_MOVIE": [],                  # no film named: show what is playing
     "SEND_MESSAGE": ["contact", "message_text"],
     "PLAY_MEDIA": [],
     "DEVICE_CONTROL": [],

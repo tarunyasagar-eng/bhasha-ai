@@ -158,7 +158,15 @@ def _whisper_transcribe(path: Path, provider: str, language: str | None = None,
         if kn_text and lexicon.sounds_kannada(lexicon.fix_roman([lexicon.romanize(w) for w in lexicon.clean_words(kn_text)])):
             lang, name, source = "kn", model_for("kn"), "detected (Kannada words)"
             segs, info = kn_segs, kn_info
-        else:
+        elif lang in ("hi", "en") and os.getenv("TELUGU_WORD_CHECK", "true").lower() == "true":
+            # The detector also takes Telugu for Hindi ("masala dosa order cheyi" came back in Devanagari). Same
+            # second opinion with the Telugu model: keep it if the words read as Telugu.
+            te_segs, te_info = _run(model_for("te"), audio, "te")
+            te_text = " ".join(s.text.strip() for s in te_segs).strip()
+            if te_text and lexicon.sounds_telugu(lexicon.fix_roman([lexicon.romanize(w) for w in lexicon.clean_words(te_text)])):
+                lang, name, source = "te", model_for("te"), "detected (Telugu words)"
+                segs, info = te_segs, te_info
+        if not source.endswith("words)"):         # neither check took it: transcribe in the detected language
             segs, info = _run(name, audio, lang)
     else:
         segs, info = _run(name, audio, lang)

@@ -216,6 +216,8 @@ def summarise(intent: str, slots: dict) -> str:
         return f"Find {', '.join(i['name'] for i in s.get('items') or [])} on {where} and add to cart"
     if intent == "BOOK_MOVIE":
         extra = f", {s['passengers']} ticket(s)" if s.get("passengers") else ""
+        if not s.get("movie"):
+            return "Movies showing now on BookMyShow"
         return f"Tickets for {s.get('movie')}{extra} on BookMyShow"
     if intent == "SEND_MESSAGE":
         return f"WhatsApp {s.get('contact')}: \"{s.get('message_text')}\""

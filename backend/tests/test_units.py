@@ -275,3 +275,49 @@ def test_new_request_types_only_with_a_clear_word(text, intent):
 ])
 def test_kannada_is_recognised_from_its_words(text, kn):
     assert lexicon.sounds_kannada(text.split()) is kn
+
+
+# -- from a desktop test run on 20 Dec: Telugu requests that failed --------------------------------------------
+def _u(text):
+    from app import nlu_local
+    if nlu_local._get() is None:
+        pytest.skip("intent model not downloaded")
+    return nlu_local.understand(text, None, datetime.datetime(2026, 12, 20, 10, 0))
+
+
+def test_glued_milk_packet_is_two_milk():
+    f = _u("రెండు పాలప్యాకెట్‌ ఆర్డర్సేయ్యి")
+    assert f["intent"] == "ORDER_DELIVERY" and f["slots"]["items"] == [{"name": "milk", "quantity": 2}]
+
+
+def test_misheard_blinkit_open_opens_blinkit():
+    f = _u("బిల్లింకిడ్‌ ఓపెన్‌ చేయి")
+    assert f["intent"] == "DEVICE_CONTROL" and f["slots"]["app"] == "blinkit" and f["slots"]["device_action"] == "open"
+    assert _u("open zomato")["slots"]["app"] == "zomato"
+
+
+def test_cinema_questions_are_movies_not_youtube():
+    assert _u("ఏదైనా సినిమా ఉందా చూడు")["intent"] == "BOOK_MOVIE"
+    assert _u("బుక్‌ మై షోలో సినిమాలు బుక్‌ చేయి")["intent"] == "BOOK_MOVIE"
+    assert _u("youtube lo arijit songs play cheyi")["intent"] == "PLAY_MEDIA"
+
+
+def test_app_names_by_sound_do_not_catch_ordinary_words():
+    from app import lexicon
+    for text in ["order madi", "naaku rendu idli kavali", "kal subah alarm lagao", "bus ticket beku",
+                 "metro station ki vellali", "bring bread", "blanket kavali"]:
+        assert lexicon.app_named(text.split()) is None, text
+    assert lexicon.app_named("book mai sholo".split()) == "bookmyshow"
+
+
+def test_telugu_words_overrule_a_hindi_guess():
+    from app import lexicon
+    assert lexicon.sounds_telugu("masala dosa order cheyi".split())
+    assert not lexicon.sounds_telugu("masala dosa order karo".split())
+    assert not lexicon.sounds_telugu("ondu masala dose order maadi".split())
+
+
+def test_pack_words_and_kannada_verbs_are_not_items():
+    assert _u("eradu packet haalu order maadi")["slots"]["items"] == [{"name": "milk", "quantity": 2}]
+    items = _u("ondu packet bread mattu eradu haalu beku")["slots"]["items"]
+    assert {i["name"] for i in items} == {"bread", "milk"}

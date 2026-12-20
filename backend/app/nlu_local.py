@@ -254,6 +254,19 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
     else:
         act, intent = ("provide_info" if label == pending_intent else "new_request"), label
 
+    # Two requests the models keep missing, decided from the words: "blinkit open cheyi" (open an app, also when its
+    # name was misheard) and "em cinema undi" (films showing, which is BookMyShow, not YouTube).
+    confirming = bool(pending and pending.get("stage") == "awaiting_confirmation")
+    app = lexicon.app_named(rom)
+    keys = {k for k, _ in sp}
+    if not confirming and app and lexicon.wants_open(rom) and not keys & {"ITEM", "FROM", "TO", "QUERY", "MOVIE"}:
+        act, intent, label = "new_request", "DEVICE_CONTROL", "DEVICE_CONTROL"
+        sp = [(k, v) for k, v in sp if k not in ("ITEM",)] + [("APP", app)]
+        native_sp = None                         # spans changed: keep native names out of step
+    elif (not confirming and lexicon.movie_request(rom)
+          and label not in ("CHECK_STATUS", "CANCEL_BOOKING", "AFFIRM", "DENY", "SET_REMINDER")):
+        act, intent, label = "new_request", "BOOK_MOVIE", "BOOK_MOVIE"
+
     guessed = False
     if act == "unclear" and not pending:
         g = _best_guess({k for k, _ in sp}, getattr(m, "last_probs", {}))
@@ -277,8 +290,16 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
             act, intent = "unclear", pending_intent
 
     slots = build_slots(sp, intent, now, native_sp)
+    if slots.get("items"):                       # an app heard as an item ("billinkid") chooses the app instead
+        named = [i for i in slots["items"] if lexicon.app_named([i["name"]])]
+        if named:
+            slots["app"] = slots.get("app") or lexicon.app_named([named[0]["name"]])
+            slots["items"] = [i for i in slots["items"] if i not in named]
+    slots["items"] = [i for i in slots.get("items") or [] if not lexicon.is_pack_word(i["name"])]
     if intent == "ORDER_DELIVERY" and not slots.get("items"):
         slots["items"] = lexicon.items_from_words(rom) or lexicon.items_from_words(words)
+    if app and not slots.get("app") and intent in ("ORDER_DELIVERY", "SHOP_ONLINE", "BOOK_RIDE", "DEVICE_CONTROL"):
+        slots["app"] = app
     if intent == "DEVICE_CONTROL":
         slots["device_action"] = lexicon.device_action(words) or ("open" if slots.get("app") else None)
     if act == "confirm" and pending:

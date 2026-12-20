@@ -158,6 +158,8 @@ def links(intent: str, slots: dict, result: dict) -> list[dict]:
             add("Amazon" if first is flipkart else "Flipkart", f"Find {q}", (amazon if first is flipkart else flipkart)(q))
     elif intent == "BOOK_MOVIE" and slots.get("movie"):
         add("BookMyShow", f"{slots['movie']} on BookMyShow", bookmyshow(slots["movie"]), primary=True)
+    elif intent == "BOOK_MOVIE":
+        add("BookMyShow", "Movies showing now", "https://in.bookmyshow.com/explore/movies", primary=True)
     elif intent == "SEND_MESSAGE" and slots.get("message_text"):
         add("WhatsApp", f"Send to {slots.get('contact') or 'a chat'} in WhatsApp", whatsapp_share(slots["message_text"]),
             primary=True)
