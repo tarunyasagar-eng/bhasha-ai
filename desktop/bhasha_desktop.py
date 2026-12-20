@@ -110,6 +110,7 @@ class App:
         self.last_site: str | None = None
         self.tasks: dict[str, dict] = {}
         self.agent_on = False                          # the server has the any-website helper (GEMINI_API_KEY set)
+        self.native_voice = False                      # the server can speak Telugu / Kannada / Hindi
         self.agent_hist: dict[str, list] = {}
         self.goal = ""
         self.pending_reminder: dict | None = None
@@ -245,6 +246,7 @@ class App:
                 h = requests.get(f"{url}/api/health", timeout=6).json()
                 if url == self.api:
                     self.agent_on = bool(h.get("any_website_agent"))
+                    self.native_voice = bool(h.get("native_voice"))
                 return h.get("status") == "healthy"
             except (requests.RequestException, ValueError):
                 return False
@@ -377,7 +379,19 @@ class App:
     def _speak(self, native: str, english: str):
         self.reply.config(text=native)
         lang = self.reply_lang if self.reply_lang in ("hi", "te", "kn") else "en"
-        threading.Thread(target=lambda: audio.speak(native, lang) or audio.speak(english, "en"), daemon=True).start()
+        api, server_voice = self.api, self.native_voice
+
+        def talk():
+            # Windows has no Telugu / Kannada voice (often no Hindi one either): the server speaks those.
+            if lang != "en" and server_voice and native != english:
+                try:
+                    r = requests.post(f"{api}/api/tts", json={"text": native, "lang": lang}, timeout=10)
+                    if r.ok and r.content[:4] == b"RIFF" and audio.play_wav(r.content):
+                        return
+                except requests.RequestException:
+                    pass
+            audio.speak(native, lang) or audio.speak(english, "en")
+        threading.Thread(target=talk, daemon=True).start()
 
     def _say(self, key: str, **kw):
         native, english = say(key, self.reply_lang, **kw)

@@ -11,11 +11,11 @@ from dotenv import load_dotenv
 
 load_dotenv()  # before importing modules that read env at import time
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile  # noqa: E402
+from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from app import agent, asr, collect, db, executor, nlu  # noqa: E402
+from app import agent, asr, collect, db, executor, nlu, tts  # noqa: E402
 from app.asr import transcribe_audio  # noqa: E402
 
 APP_NAME = os.getenv("APP_NAME", "BHASHA AI 2.0")
@@ -101,6 +101,7 @@ def health():
         "nlu_model": _nlu_status(),
         "ffmpeg_denoise": bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")),
         "any_website_agent": agent.available(),
+        "native_voice": tts.available(),
     }
 
 
@@ -323,6 +324,25 @@ async def agent_step(payload: AgentStepIn):
         return await agent.next_step(payload.goal.strip()[:300], payload.page, payload.history[-20:])
     except RuntimeError as e:
         raise HTTPException(502, f"Gemini did not answer: {str(e)[:200]}")
+
+
+class SpeakIn(BaseModel):
+    text: str
+    lang: str = "te"
+
+
+@app.post("/api/tts")
+async def speak(payload: SpeakIn):
+    """A reply spoken in Telugu, Kannada or Hindi (WAV), for the desktop app and the website (see app/tts.py)."""
+    if payload.lang not in tts.LANGS or not payload.text.strip():
+        raise HTTPException(400, "text and lang (te, kn, hi or en) are required")
+    if not tts.available():
+        raise HTTPException(503, "Spoken replies need GEMINI_API_KEY on the server.")
+    try:
+        audio = await tts.speech(payload.text, payload.lang)
+    except RuntimeError as e:
+        raise HTTPException(502, f"No speech: {str(e)[:200]}")
+    return Response(content=audio, media_type="audio/wav", headers={"Cache-Control": "public, max-age=86400"})
 
 
 class SessionIn(BaseModel):

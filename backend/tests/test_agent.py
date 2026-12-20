@@ -116,3 +116,29 @@ def test_slow_model_moves_on_to_the_next(monkeypatch):
     monkeypatch.setattr(agent.httpx, "AsyncClient", C)
     out = asyncio.run(agent.next_step("x", PAGE, []))
     assert out["action"] == "scroll" and out["model"] == agent.MODELS[1] and len(seen) == 2
+
+
+def test_tts_makes_wav_and_caches_it(monkeypatch, tmp_path):
+    import base64
+    from app import tts
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(tts, "CACHE", tmp_path)
+    pcm = b"\x00\x01" * 2400
+    answer = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/l16; rate=24000; channels=1",
+                                                                   "data": base64.b64encode(pcm).decode()}}]}}]}
+    seen = []
+    monkeypatch.setattr(tts.httpx, "AsyncClient", _client([_Resp(200, answer)], seen))
+    wav = asyncio.run(tts.speech("రెండు పాల ప్యాకెట్లు", "te"))
+    assert wav[:4] == b"RIFF" and len(wav) == 44 + len(pcm)
+    assert seen[0][2]["generationConfig"]["responseModalities"] == ["AUDIO"]
+    assert asyncio.run(tts.speech("రెండు పాల ప్యాకెట్లు", "te")) == wav and len(seen) == 1     # second time: from the cache
+
+
+def test_tts_endpoint_checks(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    c = TestClient(app)
+    assert c.post("/api/tts", json={"text": "x", "lang": "xx"}).status_code == 400
+    assert c.post("/api/tts", json={"text": "x", "lang": "te"}).status_code == 503

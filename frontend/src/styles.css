@@ -138,3 +138,25 @@ input,select{font:inherit}
 .handoff small{display:block;color:#8ea0bd;font:500 10px 'DM Mono';letter-spacing:.8px;text-transform:uppercase;margin-bottom:8px}
 .handoff-btns{display:flex;flex-wrap:wrap;gap:8px}
 .handoff-btns a{text-decoration:none;padding:9px 12px;font-size:12px}
+
+/* ---------- v3: overview page, JSON action ---------- */
+.ov-hero{min-height:0;padding:40px 44px}
+.ov-hero p{font-size:14px;max-width:640px}
+.hero-actions a{text-decoration:none}
+.ov-note{align-items:flex-start;margin-top:16px}.ov-note b{color:#c9fff2}.ov-note small{font-size:12px;line-height:1.6}
+.pipe{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.pipe-step{background:#101a2d;border:1px solid #22314d;border-radius:12px;padding:16px 14px;display:flex;flex-direction:column;gap:6px;color:#7fe0dc}
+.pipe-step span{font:11px 'DM Mono';color:#65d5d0}.pipe-step b{font:600 13px 'Space Grotesk';color:#e9f5ff}.pipe-step small{color:#8ea2bf;font-size:11px;line-height:1.5}
+.cando{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cando-card{background:#111b2e;border:1px solid #273754;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:6px;color:#7fe0dc}
+.cando-card b{font:600 14px 'Space Grotesk';color:#e9f5ff}.cando-card p{margin:0;color:#cfe0f5;font-size:13px}.cando-card small{color:#8ea2bf;font-size:11px;line-height:1.5}
+.results table{width:100%;border-collapse:collapse;font-size:13px}.results th{text-align:left;font:500 10px 'DM Mono';letter-spacing:1px;color:#7788a9;padding:8px 6px;border-bottom:1px solid #26344e}
+.results td{padding:10px 6px;border-bottom:1px solid #1d2a44;color:#dbe7f8}.results td:nth-child(2),.results td:nth-child(3){font-family:'DM Mono';color:#80ded8}
+.ov-get{display:flex;gap:20px;align-items:center;margin-top:24px}.ov-get>div:first-child{flex:1}.ov-get-btns{display:flex;gap:10px}.ov-get a{text-decoration:none}
+.ov-models{text-align:center}
+.json-wrap{width:100%}
+.json-toggle{display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid #2a3c5b;color:#8be0db;border-radius:7px;padding:3px 9px;font:500 10px 'DM Mono';cursor:pointer;margin-top:4px}
+.json{background:#0a1322;border:1px solid #22314d;border-radius:9px;padding:10px 12px;margin:8px 0 0;font:11px/1.5 'DM Mono';color:#cfe0f5;overflow-x:auto;white-space:pre}
+@media(max-width:1000px){.pipe{grid-template-columns:repeat(2,1fr)}.cando{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){.pipe,.cando{grid-template-columns:1fr}.ov-get{flex-direction:column;align-items:stretch}.ov-hero{padding:26px 20px}}
+.ov-note svg{flex-shrink:0;margin-top:2px}

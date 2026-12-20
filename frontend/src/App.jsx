@@ -2,17 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import {
   AudioLines, ExternalLink, Mic, Square, Upload, History, Ticket, Bus, Car, ShoppingBag, Bell, MapPin, Search,
-  XCircle, Check, X, Volume2, VolumeX, Send, RotateCcw, Database, Sparkles, Activity, Headphones, Play, Settings
+  XCircle, Check, X, Volume2, VolumeX, Send, RotateCcw, Database, Sparkles, Activity, Headphones, Play, Settings,
+  Download, ShieldCheck, Braces, Globe, Monitor, Waves, Languages, Brain, MousePointerClick, ChevronDown
 } from 'lucide-react';
+const RELEASE = 'https://github.com/tarunyasagar-eng/bhasha-ai/releases/latest';
+const REPO = 'https://github.com/tarunyasagar-eng/bhasha-ai';
 
 // Set VITE_API_URL when hosting (e.g. https://voxnova-api.onrender.com); defaults to the local backend.
 // Dev: the Vite page talks to the local backend. Production: the backend serves this page, so same origin.
 const API = (import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '')).replace(/\/$/, '');
 const newSession = () => Math.random().toString(36).slice(2, 10);
 const SAMPLES = [
+  'Shamshabad nunchi Kukatpally ki cab book cheyi',
+  'రెండు పాల ప్యాకెట్లు ఆర్డర్ చేయి',
   'Majestic inda Whitefield ge naale belige 9 ge metro ticket book maadi, ibbaru jana',
-  'Bhaiya Connaught Place se Noida ke liye auto book karo abhi',
   'ಎರಡು masala dosa ಮತ್ತು ಒಂದು filter coffee order ಮಾಡಿ',
+  'Bhaiya Connaught Place se Noida ke liye auto book karo abhi',
+  'अर्जित सिंह के गाने बजाओ',
+  'myntra lo black shoes search cheyi',
   'Mera order kahan hai?',
 ];
 const INTENTS = ['BOOK_TRANSIT_TICKET', 'BOOK_RIDE', 'ORDER_DELIVERY', 'SET_REMINDER', 'NAVIGATE', 'CHECK_STATUS', 'CANCEL_BOOKING', 'UNKNOWN'];
@@ -21,8 +28,24 @@ const ICONS = { transit_ticket: Ticket, ride: Car, delivery_order: ShoppingBag, 
 
 /* ------------------------------------------------------------ helpers */
 
-function speak(text, lang, enabled) {
-  if (!enabled || !text || !window.speechSynthesis) return Promise.resolve();
+let player = null;
+async function speak(text, lang, enabled) {
+  if (!enabled || !text) return;
+  const short = (lang || 'en').slice(0, 2);
+  if (['te', 'kn', 'hi'].includes(short)) {
+    // Phones and laptops rarely have a Telugu or Kannada voice: the server speaks those (Gemini, cached).
+    try {
+      const r = await axios.post(`${API}/api/tts`, { text, lang: short }, { responseType: 'blob', timeout: 12000 });
+      player?.pause(); player = new Audio(URL.createObjectURL(r.data));
+      await new Promise(res => { player.onended = res; player.onerror = res; player.play().catch(res); setTimeout(res, 15000); });
+      return;
+    } catch { /* fall back to the browser's own voice below */ }
+  }
+  return speakBrowser(text, lang);
+}
+
+function speakBrowser(text, lang) {
+  if (!window.speechSynthesis) return Promise.resolve();
   const want = lang || 'en-IN', voices = window.speechSynthesis.getVoices();
   const voice = voices.find(v => v.lang?.replace('_', '-') === want) ||
                 voices.find(v => v.lang?.startsWith(want.split('-')[0]));
@@ -151,13 +174,115 @@ function Meta({ t }) {
     {t.asr?.preprocessing?.denoised && <span className="chip">denoised</span>}
     {t.nlu_error && <span className="chip warn" title={t.nlu_error}>rules fallback</span>}
     {t.english_gloss && <div className="gloss">“{t.english_gloss}”</div>}
+    <ActionJson t={t} />
     {Object.entries(t.slots || {}).filter(([, v]) => v !== null && !(Array.isArray(v) && !v.length)).length > 0 &&
       <div className="slots">{Object.entries(t.slots).filter(([, v]) => v !== null && !(Array.isArray(v) && !v.length)).map(([k, v]) =>
         <span key={k}><em>{k}</em> {Array.isArray(v) ? v.map(i => `${i.quantity}×${i.name}`).join(', ') : String(v)}</span>)}</div>}
   </div>;
 }
 
+/** The structured action the brief asks for: what the pipeline hands to an executor, with its confidence. */
+function ActionJson({ t }) {
+  const [open, setOpen] = useState(false);
+  const slots = Object.fromEntries(Object.entries(t.slots || {}).filter(([, v]) => v !== null && !(Array.isArray(v) && !v.length)));
+  const action = {
+    intent: t.intent, slots, confidence: t.confidence != null ? Number(t.confidence.toFixed(3)) : null,
+    language: t.asr?.language_code || t.reply_language, transcript: t.transcript,
+    status: t.status, needs_confirmation: t.status === 'awaiting_confirmation',
+    ...(t.missing_fields?.length ? { missing: t.missing_fields } : {}),
+  };
+  return <div className="json-wrap">
+    <button className="json-toggle" onClick={() => setOpen(o => !o)}><Braces size={13} /> Structured action (JSON)
+      <ChevronDown size={13} style={{ transform: open ? 'rotate(180deg)' : 'none' }} /></button>
+    {open && <pre className="json">{JSON.stringify(action, null, 2)}</pre>}
+  </div>;
+}
+
 /* ------------------------------------------------------------ pages */
+
+const PIPELINE = [
+  [Mic, 'Noisy speech', 'Phone or laptop mic, at a bus stop or in traffic'],
+  [Waves, 'Clean-up', 'ffmpeg band-pass, denoise, loudness; the end of speech found automatically'],
+  [Languages, 'Which language', 'Kannada, Telugu, Hindi or English, chosen or detected'],
+  [AudioLines, 'Speech → text', 'Whisper models we fine-tuned on noisy Indian speech'],
+  [Brain, 'Understanding', 'Our MuRIL model: request type + details (places, dishes, times, counts)'],
+  [ShieldCheck, 'Ask or confirm', 'Missing details asked for; money actions need a yes'],
+  [Braces, 'Structured action', 'JSON with a calibrated confidence'],
+  [MousePointerClick, 'Done in the real app', 'Desktop app + Chrome extension fill the real site and stop before Pay'],
+];
+
+function Overview({ health, go }) {
+  return <section className="overview">
+    <div className="hero ov-hero">
+      <div>
+        <span className="pill"><Sparkles size={12} /> PS-02 · VOICE TO ACTION · CODE-MIXED INDIA</span>
+        <h2>Say it the way you speak.<br /><em>BHASHA does it.</em></h2>
+        <p>Kanglish, Tenglish, Hinglish, in a noisy auto or at a bus stop. BHASHA turns the speech into a structured
+          action with a confidence score, asks when something is missing, and carries it out in the real app, stopping
+          before the final pay or book button, which you press yourself.</p>
+        <div className="hero-actions">
+          <button className="primary" onClick={() => go('Assistant')}><Mic size={15} /> Try it here</button>
+          <a className="secondary" href={RELEASE} target="_blank" rel="noreferrer"><Download size={15} /> Get the desktop app</a>
+        </div>
+      </div>
+    </div>
+
+    <div className="notice ov-note"><Monitor size={20} /><div>
+      <b>What this website does, and what the desktop app does</b>
+      <small>This page runs our real speech and understanding models on the server: speak or type, and you get the
+        transcript, the request, its details, the confidence and the JSON action. A website can't operate other apps,
+        so the bookings here are <b>previews</b>. The <b>BHASHA desktop app</b> (Windows, with its Chrome extension)
+        does the task for real: it opens Swiggy, Blinkit, Uber, YouTube, Myntra and more in your own Chrome, fills them
+        in, and leaves the final button to you.</small></div></div>
+
+    <div className="section-head"><div><span className="eyebrow">HOW IT WORKS</span><h3>From noisy speech to a done task</h3></div></div>
+    <div className="pipe">{PIPELINE.map(([I, t, d], i) => <div className="pipe-step" key={t}>
+      <span>{String(i + 1).padStart(2, '0')}</span><I size={18} /><b>{t}</b><small>{d}</small></div>)}</div>
+
+    <div className="section-head"><div><span className="eyebrow">WHAT YOU CAN SAY</span><h3>Twelve kinds of request, four languages</h3></div></div>
+    <div className="cando">
+      {[[Car, 'Rides', '“naa location nunchi Charminar ki auto”', 'Uber, pickup = where you are'],
+        [ShoppingBag, 'Food & groceries', '“rendu paala packet order cheyi”', 'Swiggy, Zomato, Blinkit, Zepto'],
+        [Bus, 'Tickets', '“Majestic inda Whitefield ge metro ticket”', 'Metro, redBus, IRCTC'],
+        [Play, 'Songs & videos', '“arijit singh ke gaane bajao”', 'Plays on YouTube'],
+        [Globe, 'Any website', '“myntra lo black shoes search cheyi”', 'Any-website helper (Gemini) clicks through, safely'],
+        [Ticket, 'Movies, shopping, more', '“em cinema undi”', 'BookMyShow, Flipkart, Amazon, Maps, reminders, WhatsApp']
+      ].map(([I, t, ex, where]) => <div className="cando-card" key={t}><I size={18} /><b>{t}</b><p>{ex}</p><small>{where}</small></div>)}
+    </div>
+
+    <div className="section-head"><div><span className="eyebrow">RESULTS SO FAR</span><h3>Measured on recorded speech</h3></div>
+      <a className="secondary" href={`${REPO}#evaluation-the-required-1-hour-local-test-set`} target="_blank" rel="noreferrer">How we test</a></div>
+    <div className="panel results">
+      <table><thead><tr><th>Condition</th><th>Right request</th><th>Right details</th><th>Wrong action without asking</th></tr></thead>
+        <tbody>{[['Quiet', '89%', '76%', '0'], ['Bus noise', '89%', '74%', '0'], ['Street traffic', '82%', '70%', '0'],
+          ['Train station', '57%', '48%', '1 (a harmless status check)']].map(r =>
+          <tr key={r[0]}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody></table>
+      <p className="muted">28 recorded Kannada and Telugu clips sent to the live server, clean and mixed with real bus,
+        street and station noise (DEMAND) at 5 dB; 84/84 hand-written everyday requests in four languages. The full
+        1-hour test set recorded by our team replaces these numbers when it is scored.</p>
+    </div>
+
+    <div className="section-head"><div><span className="eyebrow">SAFETY</span><h3>It never pays for you</h3></div></div>
+    <div className="cando">
+      {[[ShieldCheck, 'Final button is yours', 'Pay, place order, book, send: highlighted, never pressed'],
+        [Check, 'Asks before money', 'A yes is required; a “no” always cancels; an unsure yes asks again'],
+        [Globe, 'Any-website helper rules', 'No passwords, OTPs or card details; phone numbers and emails blanked; 15 steps at most']
+      ].map(([I, t, d]) => <div className="cando-card" key={t}><I size={18} /><b>{t}</b><small>{d}</small></div>)}
+    </div>
+
+    <div className="panel ov-get">
+      <div><span className="eyebrow">DESKTOP APP</span><h3>Run it on your laptop</h3>
+        <p className="muted">Windows 10/11 and Chrome. Download <b>BHASHA.exe</b> and <b>BHASHA-extension.zip</b> from
+          the release, load the extension in chrome://extensions (Developer mode → Load unpacked; the app's Set up
+          button walks you through it), then press Ctrl+Alt+B and speak.</p></div>
+      <div className="ov-get-btns">
+        <a className="primary" href={RELEASE} target="_blank" rel="noreferrer"><Download size={15} /> Download</a>
+        <a className="secondary" href={REPO} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Source code</a></div>
+    </div>
+    {health?.asr && <p className="muted ov-models">Running now: {health.asr.split(' (')[0]} · {health.nlu_model?.split(' (')[0]}</p>}
+  </section>;
+}
+
 
 function Assistant({ voiceOn, setVoiceOn, onBooking }) {
   const [session, setSession] = useState(newSession);
@@ -228,7 +353,8 @@ function Assistant({ voiceOn, setVoiceOn, onBooking }) {
     {error && <div className="error">{error}</div>}
     <div className="chat panel">
       {turns.length === 0 && <div className="empty"><Headphones size={34} /><h3>Tap the mic and just say it.</h3>
-        <p>Kanglish, Hinglish, Tenglish — mix freely. I'll ask if something's missing and confirm before booking anything.</p>
+        <p>Kanglish, Hinglish, Tenglish — mix freely. I'll ask if something's missing and confirm before booking anything.
+          Bookings here are previews; the desktop app does them in the real apps.</p>
         <div className="samples">{SAMPLES.map(s => <button key={s} onClick={() => sendText(s)}>{s}</button>)}</div></div>}
       {turns.map((t, i) => t.role === 'user'
         ? <div key={i} className="bubble user">{t.text || <i className="muted">(nothing heard)</i>}{t.asr?.language_code && <small> · {t.asr.language_code}</small>}</div>
@@ -339,7 +465,7 @@ function Recorder() {
 /* ------------------------------------------------------------ shell */
 
 export default function App() {
-  const [page, setPage] = useState('Assistant');
+  const [page, setPage] = useState('Overview');
   const [voiceOn, setVoiceOn] = useState(true);
   const [bookings, setBookings] = useState([]);
   const [health, setHealth] = useState(null);
@@ -350,7 +476,7 @@ export default function App() {
     axios.get(`${API}/api/health`).then(r => setHealth(r.data)).catch(() => setHealth({ status: 'offline' }));
     if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
   }, []);
-  const nav = [['Assistant', Sparkles], ['Bookings', Ticket], ['History', History], ['Test Set', Database]];
+  const nav = [['Overview', Globe], ['Assistant', Sparkles], ['Bookings', Ticket], ['History', History], ['Test Set', Database]];
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><AudioLines size={23} /></div><div><b>BHASHA AI <span>2.0</span></b><small>VOXNOVA PLATFORM</small></div></div>
@@ -364,7 +490,8 @@ export default function App() {
       </div>
     </aside>
     <main className="main">
-      <header className="topbar"><div><span className="eyebrow">VOICE → ACTION · CODE-MIXED INDIA</span><h1>{page}</h1></div></header>
+      <header className="topbar"><div><span className="eyebrow">VOICE → ACTION · CODE-MIXED INDIA</span><h1>{page === 'Overview' ? 'BHASHA AI' : page}</h1></div></header>
+      {page === 'Overview' && <Overview health={health} go={setPage} />}
       {page === 'Assistant' && <Assistant voiceOn={voiceOn} setVoiceOn={setVoiceOn} onBooking={loadBookings} />}
       {page === 'Bookings' && <Bookings items={bookings} reload={loadBookings} />}
       {page === 'History' && <HistoryPage />}

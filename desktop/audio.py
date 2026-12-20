@@ -104,6 +104,27 @@ def speak(text: str, lang: str = "en") -> bool:
     return True
 
 
+def play_wav(data: bytes) -> bool:
+    """Play WAV audio (the server's Telugu / Kannada / Hindi voice) without blocking."""
+    import os
+    import tempfile
+    import winsound
+    stop_speaking()
+    path = os.path.join(tempfile.gettempdir(), "bhasha_reply.wav")
+    try:
+        with open(path, "wb") as f:
+            f.write(data)
+        winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+        return True
+    except (OSError, RuntimeError):
+        return False
+
+
 def stop_speaking():
     if _speaker and _speaker.poll() is None:
         _speaker.kill()
+    try:
+        import winsound
+        winsound.PlaySound(None, 0)
+    except (ImportError, RuntimeError):
+        pass
