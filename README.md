@@ -7,10 +7,14 @@ returns a structured action with a confidence score, and runs that action. Every
 on a CPU, with no paid API. Two front ends share the same models: the **desktop assistant**, which carries the
 request out in Chrome and Windows and stops before the final pay/book click, and the **web app** (hosted demo).
 
+**Try it:** [hosted web app](https://150-230-136-206.sslip.io) (any phone or laptop, no install) ·
+[**download the desktop app for Windows**](https://github.com/tarunyasagar-eng/bhasha-ai/releases/latest)
+(BHASHA.exe + Chrome extension, set-up steps on the release page; no Python or models needed)
+
 ```
- mic ─► ffmpeg denoise ─► speech model for the chosen language (Whisper, CTranslate2 int8, CPU)
-        (band-pass, FFT     kn: our LoRA fine-tune  ·  te / hi: language-adapted Whisper  ·  en: stock
-         denoise, level)                     │  native script, e.g. "చార్మినార్ నుంచి కూకట్పల్లికి ఒక క్యాబ్ బుక్ చేయండి"
+ mic ─► ffmpeg filter ─► speech model for the chosen language (Whisper, CTranslate2 int8, CPU)
+        (band-pass,         kn: our LoRA fine-tune  ·  te / hi: language-adapted Whisper  ·  en: stock
+         loudness)                           │  native script, e.g. "చార్మినార్ నుంచి కూకట్పల్లికి ఒక క్యాబ్ బుక్ చేయండి"
                                              ▼
                       romanize ─► "charminar nunchi kukatpalliki oka cab book cheyandi"
                                              ▼
