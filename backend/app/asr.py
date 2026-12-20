@@ -7,9 +7,9 @@ Providers (ASR_PROVIDER in .env, or passed explicitly by eval/eval.py):
   sarvam        Sarvam AI saaras:v4 cloud API: the commercial baseline.
 
 Pipeline for every clip:
-  1. ffmpeg  -> 16 kHz mono WAV, band-pass to the speech range, FFT denoise
-                (afftdn) and loudness normalisation. Street noise, horns and
-                engine rumble are attenuated before ASR sees the audio.
+  1. ffmpeg  -> 16 kHz mono WAV, band-pass to the speech range and loudness
+                normalisation (an FFT denoiser was tested and dropped). Rumble below and hiss
+                above the speech range are cut before ASR sees the audio.
   2. Sarvam  -> POST https://api.sarvam.ai/speech-to-text  (mode=codemix keeps
                 English words in Latin script and Indic words in native script,
                 which is what code-mixed speech looks like when written).
@@ -49,7 +49,10 @@ def preprocess(audio_path: Path) -> tuple[Path, dict]:
     if not exe or os.getenv("DENOISE", "true").lower() != "true":
         return audio_path, {"denoised": False, "reason": "ffmpeg not found" if not exe else "disabled"}
     out = audio_path.with_name(audio_path.stem + "_clean.wav")
-    filters = "highpass=f=120,lowpass=f=7000,afftdn=nf=-25:tn=1,dynaudnorm=f=150:g=15"
+    # Band-pass to the speech range and even out the loudness. The FFT denoiser (afftdn) was dropped: on our recorded
+    # clips mixed with real bus/metro/station/cafe noise (DEMAND) it lost 2 of 28 quiet clips and did no better in
+    # noise on average (eval/tune_asr.py, Dec 2026). Override with DENOISE_FILTERS.
+    filters = os.getenv("DENOISE_FILTERS", "highpass=f=120,lowpass=f=7000,dynaudnorm=f=150:g=15")
     cmd = [exe, "-hide_banner", "-loglevel", "error", "-y", "-i", str(audio_path),
            "-af", filters, "-ac", "1", "-ar", "16000", str(out)]
     try:
