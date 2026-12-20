@@ -59,7 +59,7 @@ LANGS = [("Auto", "auto"), ("తెలుగు", "te"), ("हिन्दी", 
 DONE_KEYS = {"final_step": None, "page_open": "page_open", "sign_in": "sign_in", "address": "address",
              "cart_has_other_restaurant": "cart_has_other_restaurant", "vehicle_unavailable": "vehicle_unavailable",
              "no_match": "no_match", "no_results": "no_match", "orders_open": "orders_open", "cancel_here": "cancel_here",
-             "site_message": "site_message", "form_partly_filled": "form_partly_filled"}
+             "site_message": "site_message", "form_partly_filled": "form_partly_filled", "press_play": "press_play"}
 NOTE_KEYS = {"amazon_search", "message_typed", "message_pick_chat"}
 SITE_NAMES = {"swiggy": "Swiggy", "zomato": "Zomato", "blinkit": "Blinkit", "zepto": "Zepto", "uber": "Uber",
               "redbus": "redBus", "irctc": "IRCTC", "maps": "Google Maps", "flipkart": "Flipkart", "amazon": "Amazon",
@@ -71,6 +71,13 @@ TEAL, INK, MUTED, BG = "#0d9488", "#0f172a", "#64748b", "#f8fafc"
 ASK_EN = {"from_location": "Where are you starting from?", "to_location": "Where do you want to go?",
           "items": "What should I order?", "reminder_text": "What should I remind you about?",
           "reminder_datetime": "At what time?"}
+
+
+def goal_text(r: dict) -> str:
+    """What the any-website helper is told: the user's words plus what BHASHA understood."""
+    said = " / ".join(x for x in (r.get("transcript"), r.get("romanized")) if x)
+    slots = ", ".join(f"{k}={v}" for k, v in (r.get("slots") or {}).items() if v not in (None, [], ""))
+    return f"{said}  (understood as {r.get('intent')}: {slots})" if slots else f"{said}  (understood as {r.get('intent')})"
 
 
 def english_prompt(r: dict) -> str:
@@ -102,6 +109,9 @@ class App:
         self.stop_rec = threading.Event()
         self.last_site: str | None = None
         self.tasks: dict[str, dict] = {}
+        self.agent_on = False                          # the server has the any-website helper (GEMINI_API_KEY set)
+        self.agent_hist: dict[str, list] = {}
+        self.goal = ""
         self.pending_reminder: dict | None = None
         self.setup_win: tk.Toplevel | None = None
         self.setup_state: tk.Label | None = None
@@ -232,7 +242,10 @@ class App:
     def _check_backend(self):
         def ok(url):
             try:
-                return requests.get(f"{url}/api/health", timeout=6).json().get("status") == "healthy"
+                h = requests.get(f"{url}/api/health", timeout=6).json()
+                if url == self.api:
+                    self.agent_on = bool(h.get("any_website_agent"))
+                return h.get("status") == "healthy"
             except (requests.RequestException, ValueError):
                 return False
         if ok(self.api):
@@ -390,7 +403,14 @@ class App:
             requests.post(f"{self.api}/api/session/reset", json={"session_id": self.session}, timeout=5)
             self.session = "desk-" + uuid.uuid4().hex[:8]
             said = " ".join(x for x in (r.get("transcript"), r.get("romanized")) if x)
-            self.act(planner.plan(intent, slots, self.last_site, said))
+            self.goal = goal_text(r)
+            self.act(planner.plan(intent, slots, self.last_site, said, agent=self.agent_on))
+            return
+        if self.agent_on and intent in ("UNKNOWN", None) and planner.named_site(r.get("transcript", "")):
+            # Not one of our request types, but a website was named: the any-website helper may manage it.
+            said = " ".join(x for x in (r.get("transcript"), r.get("romanized")) if x)
+            self.goal = said
+            self.act(planner.plan("UNKNOWN", {}, self.last_site, said, agent=True))
             return
         # Ask for what's missing / didn't understand: the backend's reply is already in the user's language.
         self._speak(r.get("reply") or "", english_prompt(r))
@@ -409,7 +429,8 @@ class App:
                 return self._say("device_done" if ok else "device_failed", what=what)
             return self._offer_reminder(task)
         self.last_site = task["site"] if task["site"] in ("swiggy", "uber") else self.last_site
-        task = {**task, "site_name": SITE_NAMES.get(task["site"], task["site"])}
+        task = {**task, "site_name": SITE_NAMES.get(task["site"], task["site"].capitalize()),
+                "goal": task.get("goal") or getattr(self, "goal", "")}
         if task.get("note"):
             self._say(task["note"])
         if task.get("simple") and not self.bridge.connected:   # just a page to open: no extension needed
@@ -438,6 +459,9 @@ class App:
         for ms in (700, 2500):                      # bring Chrome in front of other windows
             self.root.after(ms, winctl.raise_chrome)
         self.tasks[tid] = task
+        if task.get("continue_id"):
+            self.log(f"→ {task['site']}: {task.get('summary', '')}")
+            return
         if not task.get("note"):
             self._say("opening", site=task.get("site_name") or task["site"])
         self.log(f"→ {task['site']}: {task.get('summary', '')}")
@@ -453,6 +477,8 @@ class App:
             return
         if m.get("type") == "hello":
             return
+        if m.get("type") == "agent_step":
+            return self._agent_step(m)
         task = self.tasks.get(m.get("id"), {})
         if m.get("type") == "progress":
             detail = m.get("detail")
@@ -462,6 +488,12 @@ class App:
             self.tasks.pop(m.get("id"), None)
             msg, detail = m.get("message"), m.get("detail") if isinstance(m.get("detail"), dict) else {}
             self.log(f"   done: {m.get('status')} / {msg}")
+            if self._agent_takes_over(m, task):
+                return
+            if msg == "agent_done":
+                return self._say("agent_done", site=task.get("site_name", ""))
+            if msg in ("agent_ask", "agent_unavailable"):
+                return self._say(msg, site=task.get("site_name", ""), what=m.get("detail") if isinstance(m.get("detail"), str) else "")
             if task.get("note") and msg == "page_open":
                 return                       # already explained (Maps route, Amazon search, WhatsApp message)
             if msg == "playing":
@@ -489,6 +521,37 @@ class App:
             key = DONE_KEYS.get(msg) or ("failed" if m.get("status") == "failed" else "handed_over")
             what = m.get("detail") if isinstance(m.get("detail"), str) else ""
             self._say(key, site=task.get("site_name") or task.get("site", ""), what=what)
+
+    # -- any-website helper ------------------------------------------------------------------------------------------
+    def _agent_step(self, m: dict):
+        """The extension sent the page; ask the server (Gemini) for the next step and send it back."""
+        task = self.tasks.get(m.get("id"), {})
+        hist = self.agent_hist.setdefault(m.get("id"), [])
+
+        def work():
+            try:
+                r = requests.post(f"{self.api}/api/agent/step", timeout=40,
+                                  json={"goal": task.get("goal") or task.get("summary", ""), "page": m.get("page") or {},
+                                        "history": hist})
+                action = r.json() if r.ok else {"error": (r.json().get("detail") if r.headers.get(
+                    "content-type", "").startswith("application/json") else r.text)[:200]}
+            except (requests.RequestException, ValueError) as e:
+                action = {"error": str(e)[:200]}
+            if "error" not in action:
+                hist.append({k: action.get(k) for k in ("action", "id", "text", "reason") if action.get(k) is not None})
+            self.bridge.send({"type": "agent_reply", "req": m.get("req"), "action": action})
+        threading.Thread(target=work, daemon=True).start()
+
+    # Site-script outcomes where the any-website helper may still finish the job on the same page.
+    HELPER_CAN_TRY = {"no_match", "no_results", "no_rides", "script_error", "unknown_stage", "press_play"}
+
+    def _agent_takes_over(self, m: dict, task: dict) -> bool:
+        if not (self.agent_on and task and task.get("action") != "agent" and m.get("message") in self.HELPER_CAN_TRY
+                and m.get("status") in ("needs_user", "failed") and task.get("goal")):
+            return False
+        self.log("   the site script got stuck; the any-website helper is trying on the same page")
+        self._send(planner.agent_task(task["goal"], task["site"], task.get("url", ""), continue_id=m.get("id")))
+        return True
 
     def _contacts_dialog(self):
         """Names and WhatsApp numbers for "message amma ..." (stored only on this computer, in settings.json)."""

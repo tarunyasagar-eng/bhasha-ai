@@ -35,7 +35,7 @@ if (!window.__bhashaYoutube) {
   }
 
   chrome.runtime.onMessage.addListener(msg => {
-    if (msg?.bhasha !== 'run') return;
+    if (msg?.bhasha !== 'run' || msg.stage === 'agent') return;
     B.setCtx({ id: msg.id, task: msg.task });
     const run = { results: resultsStage, watch: watchStage }[msg.stage];
     (run ? run(msg.task) : B.finish('failed', 'unknown_stage', msg.stage))

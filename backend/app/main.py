@@ -15,7 +15,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from app import asr, collect, db, executor, nlu  # noqa: E402
+from app import agent, asr, collect, db, executor, nlu  # noqa: E402
 from app.asr import transcribe_audio  # noqa: E402
 
 APP_NAME = os.getenv("APP_NAME", "BHASHA AI 2.0")
@@ -100,6 +100,7 @@ def health():
         "asr": _asr_status(),
         "nlu_model": _nlu_status(),
         "ffmpeg_denoise": bool(os.getenv("FFMPEG_PATH") or shutil.which("ffmpeg")),
+        "any_website_agent": agent.available(),
     }
 
 
@@ -303,6 +304,25 @@ def confirm(payload: ConfirmIn):
     reply = _done_reply(pending["intent"], result)
     return {"status": "executed", "intent": pending["intent"], "slots": pending["slots"], "reply": reply,
             "reply_language": "en-IN", "result": result}
+
+
+class AgentStepIn(BaseModel):
+    goal: str
+    page: dict
+    history: list[dict] = []
+
+
+@app.post("/api/agent/step")
+async def agent_step(payload: AgentStepIn):
+    """Any-website mode: the next browser action for a page we have no script for (see app/agent.py)."""
+    if not agent.available():
+        raise HTTPException(503, "The any-website mode needs GEMINI_API_KEY on the server.")
+    if not payload.goal.strip() or not isinstance(payload.page.get("elements"), list):
+        raise HTTPException(400, "goal and page.elements are required")
+    try:
+        return await agent.next_step(payload.goal.strip()[:300], payload.page, payload.history[-20:])
+    except RuntimeError as e:
+        raise HTTPException(502, f"Gemini did not answer: {str(e)[:200]}")
 
 
 class SessionIn(BaseModel):

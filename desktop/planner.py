@@ -203,7 +203,29 @@ def _message(s: dict) -> dict:
             "summary": f"{who}: {text}", "note": "message_typed" if phone else "message_pick_chat", "contact": who}
 
 
-def plan(intent: str, slots: dict, last_site: str | None = None, text: str = "") -> dict:
+def plan(intent: str, slots: dict, last_site: str | None = None, text: str = "", agent: bool = False) -> dict:
+    """With `agent`, requests our scripts don't cover go to the any-website helper. See _plan for the rest."""
+    task = _plan(intent, slots, last_site, text)
+    if not agent:
+        return task
+    named = named_site(text)
+    if named and named[0] not in SCRIPTED and named[0] != task.get("site"):
+        return agent_task(text, *named)                # "nykaa lo lipstick", "spotify lo arijit songs"
+    if task.get("site") == "amazon" or (task.get("simple") and named and _more_than_open(text)):
+        return agent_task(text, task["site"], task["url"])
+    if task["kind"] == "none" and named:
+        return agent_task(text, *named)
+    return task
+
+
+def _more_than_open(text: str) -> bool:
+    """"open youtube" is just a page; "open myntra and search black shoes" is a job for the helper."""
+    words = [w for w in re.sub(r"[^\w ]", " ", (text or "").lower()).split()
+             if w not in {"open", "kholo", "khol", "do", "cheyi", "chey", "maadi", "the", "please", "app", "website", "site"}]
+    return len(words) > 3
+
+
+def _plan(intent: str, slots: dict, last_site: str | None = None, text: str = "") -> dict:
     """Return a task dict. kind is 'browser' (run by the Chrome extension), 'windows' (run by the desktop app)
     or 'none' (nothing to do; 'say' explains why). `text` is what the user said, used to spot a named app."""
     s = {k: v for k, v in (slots or {}).items() if v not in (None, [], "")}
@@ -300,7 +322,37 @@ SITES = {"youtube": "https://www.youtube.com/", "amazon": "https://www.amazon.in
          "gmail": "https://mail.google.com/", "googlemaps": "https://www.google.com/maps", "maps": "https://www.google.com/maps",
          "google": "https://www.google.com/", "instagram": "https://www.instagram.com/",
          "facebook": "https://www.facebook.com/", "netflix": "https://www.netflix.com/", "hotstar": "https://www.hotstar.com/",
-         "linkedin": "https://www.linkedin.com/", "chatgpt": "https://chatgpt.com/", "github": "https://github.com/"}
+         "linkedin": "https://www.linkedin.com/", "chatgpt": "https://chatgpt.com/", "github": "https://github.com/",
+         "myntra": "https://www.myntra.com/", "ajio": "https://www.ajio.com/", "nykaa": "https://www.nykaa.com/",
+         "meesho": "https://www.meesho.com/", "bigbasket": "https://www.bigbasket.com/", "makemytrip": "https://www.makemytrip.com/",
+         "rapido": "https://www.rapido.bike/", "spotify": "https://open.spotify.com/", "wikipedia": "https://www.wikipedia.org/",
+         "jiosaavn": "https://www.jiosaavn.com/", "olacabs": "https://book.olacabs.com/"}
+# Sites with their own script in the extension (or nothing to do beyond opening): the helper is not needed there.
+SCRIPTED = {"swiggy", "zomato", "blinkit", "zepto", "flipkart", "uber", "redbus", "irctc", "bookmyshow", "youtube",
+            "maps", "googlemaps", "gmail"}
+
+
+def named_site(text: str) -> tuple[str, str] | None:
+    """(site key, start URL) for a website named in what was said: a known site, or a spoken domain ("abc.com")."""
+    t = (text or "").lower()
+    dom = re.search(r"\b([a-z0-9-]{2,}\.(?:com|in|org|co\.in|net|io|app|ai|bike))\b", t)
+    if dom:
+        return dom.group(1).split(".")[0], "https://" + (dom.group(1) if dom.group(1).count(".") > 1 else "www." + dom.group(1)) + "/"
+    words = re.sub(r"[^a-z ]", " ", t).split()
+    joined = {w for w in words} | {a + b for a, b in zip(words, words[1:])}     # "book my show", "make my trip"
+    for key in SITES:
+        if key in joined or (key + "s") in joined:
+            return key, SITES[key]
+    return None
+
+
+def agent_task(goal: str, site: str, url: str, continue_id: str | None = None) -> dict:
+    """A task for the any-website helper (Gemini on the server picks each step; the extension does it)."""
+    t = {"kind": "browser", "site": site, "action": "agent", "stage": "agent", "url": url, "goal": goal, "final": None,
+         "summary": f"any-website helper: {goal[:60]}"}
+    if continue_id:
+        t["continue_id"] = continue_id
+    return t
 
 
 def open_site(app: str | None, action: str | None = None) -> dict | None:

@@ -29,7 +29,7 @@ if (!window.__bhashaBms) {
   }
 
   chrome.runtime.onMessage.addListener(msg => {
-    if (msg?.bhasha !== 'run') return;
+    if (msg?.bhasha !== 'run' || msg.stage === 'agent') return;
     B.setCtx({ id: msg.id, task: msg.task });
     const run = { list: listStage, movie: movieStage }[msg.stage];
     (run ? run(msg.task) : B.finish('failed', 'unknown_stage', msg.stage))

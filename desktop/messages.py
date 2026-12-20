@@ -48,6 +48,25 @@ M = {
         "en": "Playing on YouTube: {what}", "hi": "YouTube पर चल रहा है: {what}",
         "te": "YouTube లో play అవుతోంది: {what}", "kn": "YouTube ಅಲ್ಲಿ play ಆಗ್ತಿದೆ: {what}",
     },
+    "agent_done": {
+        "en": "Done on {site}.", "hi": "{site} पर हो गया।", "te": "{site} లో అయిపోయింది.", "kn": "{site} ಅಲ್ಲಿ ಆಯ್ತು.",
+    },
+    "agent_ask": {
+        "en": "Please take over on {site}: {what}", "hi": "{site} पर आप संभालिए: {what}",
+        "te": "{site} లో మీరు చూసుకోండి: {what}", "kn": "{site} ಅಲ್ಲಿ ನೀವು ನೋಡಿಕೊಳ್ಳಿ: {what}",
+    },
+    "agent_unavailable": {
+        "en": "The any-website helper is not answering right now. Please finish it on the screen.",
+        "hi": "Any-website helper अभी जवाब नहीं दे रहा। Screen पर पूरा कर लीजिए।",
+        "te": "Any-website helper ఇప్పుడు జవాబు ఇవ్వట్లేదు. Screen మీద పూర్తి చేయండి.",
+        "kn": "Any-website helper ಈಗ ಉತ್ತರ ಕೊಡ್ತಿಲ್ಲ. Screen ಮೇಲೆ ಮುಗಿಸಿ.",
+    },
+    "press_play": {
+        "en": "The video is open. Press play: Chrome did not let it start by itself.",
+        "hi": "Video खुल गया। Play दबाइए: Chrome ने अपने आप चलने नहीं दिया।",
+        "te": "Video ఓపెన్ అయింది. Play నొక్కండి: Chrome దానంతట అదే start చేయనివ్వలేదు.",
+        "kn": "Video ಓಪನ್ ಆಯ್ತು. Play ಒತ್ತಿ: Chrome ತಾನಾಗೇ start ಮಾಡೋಕೆ ಬಿಡಲಿಲ್ಲ.",
+    },
     "movie_open": {
         "en": "{what} is open on BookMyShow. Choose the language, show and seats, then book it yourself.",
         "hi": "BookMyShow पर {what} खुल गई। भाषा, show और seats चुनकर booking आप कीजिए।",

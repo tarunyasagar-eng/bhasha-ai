@@ -103,6 +103,17 @@ The window has a **Server (fast) / This laptop (private)** switch: our Oracle se
 laptop keeps audio on the machine but takes 12-14 s per request on battery. If one is unreachable it switches to
 the other. The language choice is remembered (Auto can mistake Telugu for Hindi on short clips). Tests: `backend\venv\Scripts\python -m pytest desktop\tests -q`.
 
+**Any-website helper (optional, Google Gemini).** For websites without a script (Myntra, Nykaa, Spotify, Amazon,
+any "abc.com" you name), or when a site script gets stuck (no match, a video that won't start), the extension reads
+the page's buttons, links and boxes as text and asks the server for the next step; the server asks Gemini
+(`backend/app/agent.py`, `desktop/extension/agent.js`). Our own code keeps the rules, not the model: anything that
+looks like pay / place order / book / send / confirm is never clicked (it is highlighted for you), password, OTP
+and card fields are never typed into, what you type in boxes is never sent, phone numbers and emails on the page
+are blanked before sending, and a task stops after 15 steps. It is off unless the server has `GEMINI_API_KEY`
+(set with `deploy\oracle_secrets.py`; create the key at https://aistudio.google.com/apikey). On Gemini's free
+tier, Google may use what is sent to improve its products, so do not use the helper on pages with private
+information.
+
 Limits: site layouts change, so each site script can break; it then says so and leaves the page to you. Swiggy's
 cart holds one restaurant, so extra dishes are added only if that restaurant has them. The final pay/book step is
 always the user's.

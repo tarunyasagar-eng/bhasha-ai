@@ -65,7 +65,7 @@ if (!window.__bhashaIrctc) {
   }
 
   chrome.runtime.onMessage.addListener(msg => {
-    if (msg?.bhasha !== 'run') return;
+    if (msg?.bhasha !== 'run' || msg.stage === 'agent') return;
     B.setCtx({ id: msg.id, task: msg.task });
     const run = { search: searchStage }[msg.stage];
     (run ? run(msg.task) : B.finish('failed', 'unknown_stage', msg.stage))

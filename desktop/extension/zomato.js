@@ -114,7 +114,7 @@ if (!window.__bhashaZomato) {
   }
 
   chrome.runtime.onMessage.addListener(msg => {
-    if (msg?.bhasha !== 'run') return;
+    if (msg?.bhasha !== 'run' || msg.stage === 'agent') return;
     B.setCtx({ id: msg.id, task: msg.task });
     const [stage, arg] = String(msg.stage).split(':');
     const run = { list: t => listStage(t, +arg || 0), menu: menuStage, checkout: t => checkoutStage(t) }[stage];

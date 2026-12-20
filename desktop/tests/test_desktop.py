@@ -282,3 +282,25 @@ def test_milk_packets_go_to_blinkit():
 def test_ride_from_current_location_lets_uber_use_gps():
     t = planner.plan("BOOK_RIDE", {"from_location": "Current location", "to_location": "Charminar", "vehicle_type": "auto"})
     assert t["site"] == "uber" and "pickup" not in t["url"] and "drop" in t["url"]
+
+
+def test_any_website_helper_planning():
+    assert planner.named_site("myntra lo black shoes search cheyi")[0] == "myntra"
+    assert planner.named_site("open abc.com and find the price")[1] == "https://www.abc.com/"
+    assert planner.named_site("paala packet order cheyi") is None
+    t = planner.plan("DEVICE_CONTROL", {"app": "myntra", "device_action": "open"}, None,
+                     "open myntra and search black running shoes for men", agent=True)
+    assert t["action"] == "agent" and t["stage"] == "agent" and t["url"] == planner.SITES["myntra"]
+    assert planner.plan("DEVICE_CONTROL", {"app": "youtube", "device_action": "open"}, None, "open youtube", agent=True)["simple"]
+    assert planner.plan("UNKNOWN", {}, None, "nykaa lo lipstick chudu", agent=True)["site"] == "nykaa"
+    assert planner.plan("ORDER_DELIVERY", {"items": [{"name": "lipstick", "quantity": 1}]}, None,
+                        "nykaa lo lipstick chudu", agent=True)["site"] == "nykaa"
+    assert planner.plan("PLAY_MEDIA", {"media_query": "arijit songs"}, None, "spotify lo arijit songs play", agent=True)["site"] == "spotify"
+    assert planner.plan("PLAY_MEDIA", {"media_query": "songs"}, None, "ek gaana bajao", agent=True)["site"] == "youtube"
+    assert planner.plan("SHOP_ONLINE", {"items": [{"name": "phone cover"}]}, None, "amazon lo phone cover", agent=True)["action"] == "agent"
+    # without the helper nothing changes
+    assert planner.plan("UNKNOWN", {}, None, "nykaa lo lipstick chudu")["kind"] == "none"
+    # scripted sites keep their scripts
+    assert planner.plan("PLAY_MEDIA", {"media_query": "arijit songs"}, None, "arijit songs play", agent=True)["site"] == "youtube"
+    c = planner.agent_task("play arijit songs", "youtube", "https://www.youtube.com/", continue_id="abc")
+    assert c["continue_id"] == "abc" and c["final"] is None

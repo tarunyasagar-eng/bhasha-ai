@@ -83,6 +83,14 @@ class Bridge:
     def connected(self) -> bool:
         return bool(self.clients)
 
+    def send(self, msg: dict) -> bool:
+        """Send any message to the extension (e.g. the any-website helper's next step)."""
+        if not self.clients:
+            return False
+        ws = next(iter(self.clients))
+        asyncio.run_coroutine_threadsafe(ws.send(json.dumps(msg)), self.loop)
+        return True
+
     def send_task(self, task: dict) -> str | None:
         """Send a task to the extension; returns its id, or None if the extension is not connected."""
         if not self.clients:
