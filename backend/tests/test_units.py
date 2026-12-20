@@ -262,3 +262,16 @@ def test_app_names_choose_the_app_not_an_item():
                                          ("nanna ticket booking status enu", "CHECK_STATUS")])
 def test_new_request_types_only_with_a_clear_word(text, intent):
     assert nlu_local.understand(text, None, datetime.datetime(2026, 12, 20, 10, 0), None)["intent"] == intent
+
+
+@pytest.mark.parametrize("text,kn", [
+    ("banashankariyinda rajajinagarge iradu bus ticket biku", True),       # detector said Hindi; words say Kannada
+    ("malleshvarange hongakke rut heli", True),
+    ("navu muru jana idivi", True),
+    ("rajiv chauk se noida ke liye do metro tikat chahiye", False),       # Hindi keeps its own words
+    ("hum log ghar jayenge", False),                                      # Hindi "-nge" is not the Kannada "-ge"
+    ("book an auto from koramangala to hsr layout", False),
+    ("koti nunchi shanshabad ki mudu metro tiketlu book cheyi", False),   # Telugu stays Telugu
+])
+def test_kannada_is_recognised_from_its_words(text, kn):
+    assert lexicon.sounds_kannada(text.split()) is kn

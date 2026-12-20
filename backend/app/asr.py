@@ -125,6 +125,14 @@ def _read_wav_16k(path: Path):
     return str(path)  # anything else: let faster-whisper decode it
 
 
+def _run(name: str, audio, lang: str | None):
+    model = _load_whisper(name)
+    segments, info = model.transcribe(
+        audio, language=lang, task="transcribe", beam_size=int(os.getenv("WHISPER_BEAM_SIZE", "1")), vad_filter=True,
+        condition_on_previous_text=False, temperature=0.0, without_timestamps=True)
+    return [s for s in segments if s.no_speech_prob < 0.7], info
+
+
 def _whisper_transcribe(path: Path, provider: str, language: str | None = None,
                         session_lang: str | None = None) -> dict:
     audio = _read_wav_16k(path)
@@ -136,17 +144,27 @@ def _whisper_transcribe(path: Path, provider: str, language: str | None = None,
         if lang is None:
             lang, lid_conf = detect_language(audio, session_lang)
         name = model_for(lang)
-    model = _load_whisper(name)
-    segments, info = model.transcribe(
-        audio, language=lang, task="transcribe", beam_size=int(os.getenv("WHISPER_BEAM_SIZE", "1")), vad_filter=True,
-        condition_on_previous_text=False, temperature=0.0, without_timestamps=True)
-    segs = [s for s in segments if s.no_speech_prob < 0.7]
+    source = "chosen" if language in SUPPORTED else "detected"
+    if (source == "detected" and provider != "whisper-base" and lang != "kn"
+            and os.getenv("KANNADA_WORD_CHECK", "true").lower() == "true"):
+        # The detector takes most Kannada for Hindi/English. Second opinion from the words: transcribe with the
+        # Kannada model and keep it if the result reads as Kannada (Hindi speech keeps "se/ke/karo" and stays Hindi).
+        kn_segs, kn_info = _run(model_for("kn"), audio, "kn")
+        from app import lexicon
+        kn_text = " ".join(s.text.strip() for s in kn_segs).strip()
+        if kn_text and lexicon.sounds_kannada(lexicon.fix_roman([lexicon.romanize(w) for w in lexicon.clean_words(kn_text)])):
+            lang, name, source = "kn", model_for("kn"), "detected (Kannada words)"
+            segs, info = kn_segs, kn_info
+        else:
+            segs, info = _run(name, audio, lang)
+    else:
+        segs, info = _run(name, audio, lang)
     text = " ".join(s.text.strip() for s in segs).strip()
     dur = sum(max(s.end - s.start, 0.01) for s in segs)
     import math
     conf = (math.exp(sum(s.avg_logprob * max(s.end - s.start, 0.01) for s in segs) / dur) if segs else 0.0)
     return {"text": text, "language_code": f"{lang}-IN" if lang else info.language,
-            "language_source": "chosen" if language in SUPPORTED else "detected",
+            "language_source": source,
             "language_probability": lid_conf, "asr_confidence": round(min(1.0, conf), 3), "model": Path(name).name,
             "audio_s": round(len(audio) / 16000, 1)}
 

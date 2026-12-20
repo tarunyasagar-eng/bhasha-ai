@@ -507,6 +507,31 @@ def device_action(words: list[str]) -> str | None:
     return None
 
 
+# Kannada words and endings that a Kannada transcript of Kannada speech is full of, and Hindi/Telugu/English are not.
+KN_WORDS = ROMAN_MARKERS["kn"] | {"ondu", "eradu", "mooru", "muru", "naalku", "mattu", "heli", "helli", "hogakke",
+                                  "hongakke", "hogoke", "mari", "modi", "mardi", "madri", "madbeku", "biku", "bigu",
+                                  "beko", "nanage", "nanna", "navu", "naavu", "swalpa", "svalpa", "idivi", "iddivi",
+                                  "hege", "hinge", "yaake", "enu", "gantege", "kodi", "tharisi", "haaki", "beligge", "hondu"}
+_HI_TE_WORDS = ROMAN_MARKERS["hi"] | ROMAN_MARKERS["te"]
+
+
+def language_scores(words: list[str]) -> dict:
+    """Marker-word counts per language in a (romanised) transcript; Kannada also counts its case endings."""
+    low = [w.lower().strip(".,!?") for w in words]
+    sc = {lang: sum(w in m for w in low) for lang, m in ROMAN_MARKERS.items()}
+    sc["kn"] = sum(w in KN_WORDS or (len(w) >= 6 and (w.endswith("inda") or (w.endswith("ge") and not w.endswith("nge"))))
+                   for w in low if w not in _HI_TE_WORDS)
+    return sc
+
+
+def sounds_kannada(words: list[str]) -> bool:
+    """Is this (romanised) transcript Kannada? Used to overrule the speech model's language detector, which takes
+    most Kannada for Hindi or English (6 of 28 right on our recorded clips)."""
+    sc = language_scores(words)
+    others = max(sc["hi"], sc["te"])
+    return (sc["kn"] >= 2 and sc["kn"] > others) or (sc["kn"] >= 1 and others == 0)
+
+
 def detect_lang(words: list[str], hint: str | None = None) -> str:
     """Script first (native letters are unambiguous), then the speech recogniser's language, then marker words."""
     counts = {k: 0 for k in SCRIPTS}
