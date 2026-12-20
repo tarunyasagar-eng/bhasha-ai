@@ -62,8 +62,21 @@ chrome.tabs.onUpdated.addListener(async (tabId, info) => {
   const job = running.get(tabId);
   if (!job || info.status !== 'complete') return;
   if (job.simple) { running.delete(tabId); send({ type: 'done', id: job.id, status: 'done', message: 'page_open' }); return; }
-  if (!job.stage) return;                              // in-page navigation while a stage is still running
-  const stage = job.stage; job.stage = null;          // the content script sets the next stage if it navigates
+  let stage = job.stage;
+  if (!stage) {
+    // No new stage was asked for. Either the stage's script is still running (an in-page change), or the site
+    // reloaded the page under it (YouTube re-opens its results page with "&themeRefresh=1"), which wipes the
+    // script out: then run the same stage again, a few times at most.
+    if (!job.current || (job.reruns || 0) >= 3) return;
+    try {
+      const [{ result: alive }] = await chrome.scripting.executeScript({ target: { tabId }, func: () => !!window.__bhasha });
+      if (alive) return;
+    } catch { return; }
+    stage = job.current; job.reruns = (job.reruns || 0) + 1;
+  } else {
+    job.reruns = 0;
+  }
+  job.stage = null; job.current = stage;              // the content script sets the next stage if it navigates
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['common.js', SCRIPT[job.task.site] || `${job.task.site}.js`] });
     await chrome.tabs.sendMessage(tabId, { bhasha: 'run', id: job.id, task: job.task, stage });
