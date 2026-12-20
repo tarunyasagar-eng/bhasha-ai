@@ -9,18 +9,19 @@ if (!window.__bhashaUber) {
 
   async function productsStage(task) {
     B.report('loading_rides');
-    await B.sleep(2500);
-    if (signInNeeded()) {
+    // Ride options are the clickable rows that show a fare. Watch for them (or a sign-in page) from the start,
+    // checking often: no fixed wait, so the vehicle is picked as soon as Uber shows the fares.
+    const rowsNow = () => [...document.querySelectorAll('[role=option], [role=radio], li, button, [data-testid*=product], [data-test*=product]')]
+      .filter(el => /₹\s?\d/.test(el.innerText || '') && (el.innerText || '').length < 220 && B.visible(el));
+    const seen = await B.waitFor(() => (signInNeeded() && 'sign_in') || (rowsNow().length && 'rows'), 25000, 150);
+    if (seen === 'sign_in') {
       B.banner('sign in to Uber here once, then ask again.');
       return B.finish('needs_user', 'sign_in');
     }
-    // Ride options are the clickable rows that show a fare.
-    const rows = await B.waitFor(() => {
-      const r = [...document.querySelectorAll('[role=option], [role=radio], li, button, [data-testid*=product], [data-test*=product]')]
-        .filter(el => B.visible(el) && /₹\s?\d/.test(el.innerText || '') && (el.innerText || '').length < 220);
-      return r.length ? r : null;
-    }, 25000);
-    if (!rows) return B.finish('needs_user', 'no_rides');
+    if (!seen) return B.finish('needs_user', 'no_rides');
+    const want0 = new RegExp(task.product, 'i');
+    await B.waitFor(() => rowsNow().some(el => want0.test(el.innerText || '')), 2500, 150);   // the asked-for type may come a moment later
+    const rows = rowsNow();
     const want = new RegExp(task.product, 'i');
     const row = rows.find(el => want.test(el.innerText || ''));
     if (!row) {
@@ -30,7 +31,7 @@ if (!window.__bhashaUber) {
     B.report('choosing', row.innerText.split('\n')[0]);
     B.safeClick(row);
     const finalRe = new RegExp(task.final, 'i');
-    const request = await B.waitFor(() => B.buttons().find(b => finalRe.test(B.text(b))), 10000);
+    const request = await B.waitFor(() => B.buttons().find(b => finalRe.test(B.text(b))), 10000, 150);
     if (!request) return B.finish('needs_user', 'no_request_button');
     const fare = (row.innerText.match(/₹\s?[\d,.]+/) || [''])[0];
     B.handOver(request, `BHASHA AI stopped here. Check pickup, drop${fare ? ' and fare (' + fare + ')' : ''}, then press to book.`);

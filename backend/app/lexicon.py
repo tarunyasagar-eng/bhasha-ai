@@ -290,12 +290,13 @@ def fix_roman(words: list[str]) -> list[str]:
 
 def _food_key(t: str) -> str:
     t = t.lower().replace(" ", "")
-    for a, b in (("th", "t"), ("dh", "d"), ("bh", "b"), ("ph", "f"), ("kh", "k"), ("w", "v")):
+    for a, b in (("th", "t"), ("dh", "d"), ("bh", "b"), ("ph", "f"), ("kh", "k"), ("w", "v"), ("v", "b")):
         t = t.replace(a, b)
     t = re.sub(r"[aeiouy]+", "a", t)
     return re.sub(r"(.)\1+", r"\1", t).rstrip("a")
 
 
+KNOWN_FOOD = set(DISHES) | set(GROCERY_WORDS.values())
 _FOOD = {}
 for _d in DISHES:
     _FOOD.setdefault(_food_key(_d), _d)
@@ -340,6 +341,17 @@ NATIVE_FOOD = {"ಹಾಲು": "milk", "ಮೊಸರು": "curd", "ಮೊಟ್�
                "ಅಕ್ಕಿ": "rice", "ಉಪ್ಪು": "salt", "ಎಣ್ಣೆ": "oil", "ಬೇಳೆ": "dal", "ಈರುಳ್ಳಿ": "onion", "ತುಪ್ಪ": "ghee",
                "चावल": "rice", "नमक": "salt", "तेल": "oil", "दाल": "dal", "प्याज़": "onion", "प्याज": "onion",
                "आटा": "atta", "चीनी": "sugar", "ब्रेड": "bread", "घी": "ghee"}
+
+
+# "remove what's there and add biryani": words about clearing the cart, never items themselves.
+REMOVE_WORDS = {"tisesi", "teesesi", "tiseyi", "teeseyi", "tisesey", "nikal", "nikaal", "nikalkar", "nikaalkar", "nikalke",
+                "hatao", "hata", "hatakar", "tegedu", "tegedhaaki", "tegdu", "remove", "delete", "clear", "sirf", "only",
+                "matrame", "maatrame", "matra", "maatra", "bas"}
+
+
+def is_filler_item(name: str) -> bool:
+    words = [romanize(w).lower() for w in clean_words(name)]
+    return bool(words) and all(w in REMOVE_WORDS or is_pack_word(w) for w in words)
 
 
 def is_pack_word(name: str) -> bool:
@@ -585,10 +597,34 @@ def app_named(words: list[str], by_sound: bool | None = None) -> str | None:
 
 
 OPEN_WORDS = {"open", "opan", "oppen", "kholo", "khol", "teruvu", "terichu", "tegi", "tegeyiri", "launch", "start"}
+MOVIE_STEMS = ("sinima", "cinema", "movie", "muvi", "film", "chitra")
 MOVIE_WORDS = {"movie", "movies", "muvi", "muvilu", "cinema", "sinima", "sinimalu", "cinemalu", "sinema", "film",
                "films", "filmlu", "picture", "pikchar", "chitra", "chitragalu"}
 MEDIA_WORDS = {"youtube", "song", "songs", "paata", "paatalu", "pata", "patalu", "gaana", "gaane", "gana", "haadu",
                "haadugalu", "play", "video", "videos", "trailer", "music"}
+
+
+HERE = "Current location"
+_HERE_RE = re.compile(r"\b(my|naa|na|mera|meri|nanna|current|present)\s*(current\s*)?(location|lokeshan|lokation|place)\b|"
+                      r"\b(ikkad[ai]|ikkadi|ikkadin|illi|illinda|illiind|yahan|yaha|idhar|here)\b", re.I)
+
+
+HERE_LEFTOVERS = {"location", "lokeshan", "ill", "illi", "ikkada", "ikkadi", "yahan", "yaha", "here", "current location"}
+
+
+def is_here(text: str | None) -> bool:
+    """"naa location", "ikkadi nunchi", "illinda", "yahan se", "from here": the user's current location."""
+    return bool(text and _HERE_RE.search(text))
+
+
+SONG_WORDS = {"patalu", "paatalu", "pata", "paata", "pata", "sangs", "sang", "songlu", "hadugalu", "haadugalu", "hadu",
+              "haadu", "gane", "gaane", "gana", "gaana"}
+
+
+def media_query(text: str) -> str:
+    """A YouTube search in Roman letters ("అరిజిత్ సింగ్ పాటలు" -> "arijit sing songs"): native script searches badly."""
+    words = [romanize(w).lower() for w in clean_words(text)]
+    return " ".join("songs" if w in SONG_WORDS else w for w in words).strip()
 
 
 def wants_open(words: list[str]) -> bool:
@@ -598,7 +634,8 @@ def wants_open(words: list[str]) -> bool:
 def movie_request(words: list[str]) -> bool:
     """A question about films showing or booking them ("em cinema undi", "bookmyshow lo sinimalu"), not songs."""
     low = {romanize(w).lower().strip(".,!?") for w in words}
-    return bool(low & MOVIE_WORDS or app_named(words) == "bookmyshow") and not low & MEDIA_WORDS
+    glued = any(w.startswith(MOVIE_STEMS) and len(w) > 7 for w in low)   # "sinimalunnayi" = sinimalu + unnayi
+    return bool(low & MOVIE_WORDS or glued or app_named(words) == "bookmyshow") and not low & MEDIA_WORDS
 
 
 def new_task_cue(words: list[str]) -> bool:

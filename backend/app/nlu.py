@@ -26,7 +26,7 @@ DIALOG_ACTS = ["new_request", "provide_info", "confirm", "deny", "smalltalk", "u
 # Slots each intent needs before it can run. Checked in code, not by the model.
 REQUIRED_SLOTS = {
     "BOOK_TRANSIT_TICKET": ["from_location", "to_location"],
-    "BOOK_RIDE": ["from_location", "to_location"],
+    "BOOK_RIDE": ["to_location"],      # no pickup said: the user's current location
     "ORDER_DELIVERY": ["items"],
     "SET_REMINDER": ["reminder_text", "reminder_datetime"],
     "NAVIGATE": ["to_location"],

@@ -47,7 +47,7 @@ def _maps_place(name: str) -> str:
 
 def maps_directions(dest: str, origin: str | None = None, mode: str = "driving", navigate: bool = False) -> str:
     q = {"api": "1", "destination": _maps_place(dest), "travelmode": mode}
-    if origin:
+    if origin and origin != "Current location":            # no origin: Maps starts from where the user is
         q["origin"] = _maps_place(origin)
     if navigate:
         q["dir_action"] = "navigate"
@@ -61,7 +61,7 @@ def uber(dest: str, origin: str | None = None) -> str | None:
     loc = lambda name, g: json.dumps({"latitude": g["lat"], "longitude": g["lng"], "addressLine1": name,
                                       "addressLine2": g["address"]}, separators=(",", ":"))
     q = {"drop[0]": loc(dest, d)}
-    o = coords(origin)
+    o = coords(origin) if origin != "Current location" else None   # no pickup: Uber uses the user's location
     if o:
         q = {"pickup": loc(origin, o), **q}
     return "https://m.uber.com/looking?" + urlencode(q, quote_via=quote)

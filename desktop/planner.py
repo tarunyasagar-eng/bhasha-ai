@@ -208,6 +208,8 @@ def plan(intent: str, slots: dict, last_site: str | None = None, text: str = "")
     or 'none' (nothing to do; 'say' explains why). `text` is what the user said, used to spot a named app."""
     s = {k: v for k, v in (slots or {}).items() if v not in (None, [], "")}
     frm, to = s.get("from_location"), s.get("to_location")
+    if frm == "Current location":             # Uber and Maps start from the user's location when none is given
+        frm = None
 
     if intent == "ORDER_DELIVERY":
         app = detect_app(text) or next((a for i in s.get("items", []) for a in [detect_app(i.get("name", ""))] if a), None)

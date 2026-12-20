@@ -265,9 +265,11 @@ class App:
 
     def _on_vision(self, ok):
         self.vision_ok = bool(ok)
-        self.vis_dot.config(fg=TEAL if ok else "#dc2626")
+        # Optional extra: a local vision model double-checks the final button. Off is not an error (it needs a
+        # 1.6 GB download), so it shows grey, not red.
+        self.vis_dot.config(fg=TEAL if ok else MUTED, text="● vision" if ok else "○ vision off")
         self.log("Qwen3-VL screen checks ready" if ok else
-                 "Qwen3-VL not available (see README); the extension's own checks still apply")
+                 "Optional screen check (vision) is off: it needs a 1.6 GB download. Everything else works.")
 
     def _screen_check(self, site: str, extension_says_final: bool, focus: dict | None = None):
         """Second opinion from Qwen3-VL on what is actually on screen, after the extension hands over."""

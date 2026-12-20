@@ -277,3 +277,8 @@ def test_open_notepad_and_volume_stay_windows_actions():
 def test_milk_packets_go_to_blinkit():
     t = planner.plan("ORDER_DELIVERY", {"items": [{"name": "milk", "quantity": 2}]})
     assert t["site"] == "blinkit" and t["items"][0]["query"] == "milk"
+
+
+def test_ride_from_current_location_lets_uber_use_gps():
+    t = planner.plan("BOOK_RIDE", {"from_location": "Current location", "to_location": "Charminar", "vehicle_type": "auto"})
+    assert t["site"] == "uber" and "pickup" not in t["url"] and "drop" in t["url"]

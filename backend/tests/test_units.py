@@ -321,3 +321,31 @@ def test_pack_words_and_kannada_verbs_are_not_items():
     assert _u("eradu packet haalu order maadi")["slots"]["items"] == [{"name": "milk", "quantity": 2}]
     items = _u("ondu packet bread mattu eradu haalu beku")["slots"]["items"]
     assert {i["name"] for i in items} == {"bread", "milk"}
+
+
+# -- second desktop test run, 20 Dec -------------------------------------------------------------------------
+def test_ride_from_my_location_in_four_languages():
+    for text, to in [("naa location nunchi charminar ki auto book cheyi", "Charminar"),
+                     ("illinda MG Road ge auto book maadi", "MG Road"), ("yahan se airport ke liye cab book karo", "Airport"),
+                     ("book an auto from my location to Koramangala", "Koramangala"), ("Kukatpally ki auto book cheyi", "Kukatpally")]:
+        s = _u(text)["slots"]
+        assert s["from_location"] == "Current location" and s["to_location"] == to, text
+    assert _u("Shamshabad nunchi Kukatpally ki cab book cheyi")["slots"]["from_location"] == "Shamshabad"
+
+
+def test_current_location_leaves_pickup_to_uber_and_maps():
+    from app import handoff
+    assert "pickup" not in handoff.uber("Charminar", "Current location")
+    assert "origin" not in handoff.maps_directions("Charminar", "Current location")
+
+
+def test_remove_and_replace_words_are_not_food():
+    assert _u("వాటిలో ఉన్నవి తీసేసి బిర్యానీ పెట్టు")["slots"]["items"] == [{"name": "biryani", "quantity": 1}]
+    f = _u("पाटमे से निकाल केर सिर्फ वीरियानी एक ऑर्डर करो")
+    assert f["intent"] == "ORDER_DELIVERY" and f["slots"]["items"][0]["name"] == "biryani"
+    assert not f["slots"]["from_location"] and not f["slots"]["to_location"]
+
+
+def test_glued_movie_question_and_roman_song_search():
+    assert _u("ఇప్పుడు ఏం సినిమాలున్నాయి")["intent"] == "BOOK_MOVIE"
+    assert _u("అరిజిత్ సింగ్ పాటలు ప్లే చేయి")["slots"]["media_query"] == "arijit sing songs"

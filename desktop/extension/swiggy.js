@@ -27,6 +27,15 @@ if (!window.__bhashaSwiggy) {
   const otherRestaurantPrompt = () => [...document.querySelectorAll('div')].find(d =>
     /^items already in cart/i.test((d.innerText || '').trim()) && (d.innerText || '').length < 60 && B.visible(d));
 
+  // A new order replaces the cart from another restaurant (Swiggy's cart holds one restaurant). Not a payment step.
+  async function replaceCart() {
+    const yes = B.byText(/^(yes,? )?start afresh$|^replace( cart)?$|^yes,? (replace|clear)/i, 30);
+    if (!yes) return false;
+    B.safeClick(yes);
+    B.report('replaced_cart');
+    return !!await B.waitFor(() => document.querySelector('[data-testid="menu-view-cart-footer"]'), 8000);
+  }
+
   async function addCard(card) {
     // Both ADD and "− 1 +" are always in the markup; whichever is clickable on top shows the real state.
     // "+" on top = already in the cart (the quantity is set later, in the cart).
@@ -45,10 +54,10 @@ if (!window.__bhashaSwiggy) {
       if (document.querySelector('[data-testid="menu-view-cart-footer"]')) return 'added';
       return null;
     }, 8000);
-    if (outcome === 'other_restaurant') return 'cart_has_other_restaurant';   // the user decides, not us
+    if (outcome === 'other_restaurant') return await replaceCart() ? 'added' : 'cart_has_other_restaurant';
     if (outcome && outcome !== 'added') {
       const t = outcome.innerText || '';
-      if (/replace|start afresh|items already in cart|discard/i.test(t)) return 'cart_has_other_restaurant';
+      if (/replace|start afresh|items already in cart|discard/i.test(t)) return await replaceCart() ? 'added' : 'cart_has_other_restaurant';
       const confirm = B.findButton(/add item to cart|add item|continue/i, outcome);
       if (!confirm) return 'customisation_needed';
       B.safeClick(confirm);

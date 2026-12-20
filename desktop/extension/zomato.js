@@ -42,7 +42,13 @@ if (!window.__bhashaZomato) {
 
   async function settle() {   // customisation sheet ("Add item"), repeat question, or another restaurant's cart
     await B.sleep(1200);
-    if (otherRestaurant()) return 'cart_has_other_restaurant';
+    if (otherRestaurant()) {    // a new order replaces the other restaurant's cart (not a payment step)
+      const yes = B.byText(/^(yes,? )?(replace|start afresh|clear cart)|^yes$/i, 30);
+      if (!yes) return 'cart_has_other_restaurant';
+      B.safeClick(yes);
+      B.report('replaced_cart');
+      await B.sleep(1200);
+    }
     const repeat = B.byText(/^repeat( last)?$/i, 20);
     if (repeat) { B.safeClick(repeat); await B.sleep(900); return 'ok'; }
     const addItem = B.byText(/^add (item|to (order|cart))/i, 40);   // "Add to order - ₹70" (size picker: keep the default)

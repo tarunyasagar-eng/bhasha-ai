@@ -174,7 +174,7 @@ def build_slots(sp, intent, now, native_sp=None):
         elif k == "MESSAGE":
             s["message_text"] = nv
         elif k == "QUERY":
-            s["media_query"] = nv
+            s["media_query"] = lexicon.media_query(nv) or v
         elif k == "SETTING":
             s["setting"] = {"awaaz": "volume", "sound": "volume", "screen brightness": "brightness"}.get(v.lower(), v.lower())
     if date_t or time_t:
@@ -295,9 +295,28 @@ def understand(text: str, pending: dict | None, now: datetime, lang_hint: str | 
         if named:
             slots["app"] = slots.get("app") or lexicon.app_named([named[0]["name"]])
             slots["items"] = [i for i in slots["items"] if i not in named]
-    slots["items"] = [i for i in slots.get("items") or [] if not lexicon.is_pack_word(i["name"])]
+    slots["items"] = [i for i in slots.get("items") or [] if not (lexicon.is_pack_word(i["name"])
+                                                                  or lexicon.is_filler_item(i["name"]))]
+    if intent == "ORDER_DELIVERY" and not slots.get("items") and (slots.get("from_location") or slots.get("to_location")):
+        # "patme se nikal kar sirf biryani order karo": the model read "X se ... Y" as a trip. In a food order
+        # those words are the food.
+        for v in (slots.get("to_location"), slots.get("from_location")):
+            words_v = [w for w in (v or "").split() if not lexicon.is_filler_item(w)]
+            name = lexicon.item(" ".join(words_v)) if words_v else None
+            if name and name.lower() in lexicon.KNOWN_FOOD:
+                slots["items"] = [{"name": name, "quantity": 1}]
+                break
+        slots["from_location"] = slots["to_location"] = None
     if intent == "ORDER_DELIVERY" and not slots.get("items"):
         slots["items"] = lexicon.items_from_words(rom) or lexicon.items_from_words(words)
+    if intent in ("BOOK_RIDE", "NAVIGATE"):
+        # "naa location nunchi X ki auto", "illinda X ge", or no pickup at all: start from where the user is.
+        frm = (slots.get("from_location") or "").lower()
+        here_said = lexicon.is_here(" ".join(rom)) and (not frm or frm in lexicon.HERE_LEFTOVERS or lexicon.is_here(frm))
+        if here_said or lexicon.is_here(frm) or (not frm and slots.get("to_location")):
+            slots["from_location"] = lexicon.HERE if intent == "BOOK_RIDE" else None
+        if lexicon.is_here(slots.get("to_location")):
+            slots["to_location"] = None
     if app and not slots.get("app") and intent in ("ORDER_DELIVERY", "SHOP_ONLINE", "BOOK_RIDE", "DEVICE_CONTROL"):
         slots["app"] = app
     if intent == "DEVICE_CONTROL":

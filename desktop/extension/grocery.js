@@ -31,24 +31,50 @@ if (!window.__bhashaGrocery) {
     return n ? +n.innerText.trim() : 0;
   };
 
+  // With no delivery location the shop lays a location box over the page and swallows every ADD click.
+  const locationPrompt = () => document.querySelector('[class*=LocationOverlay]') ||
+    B.byText(/provide your delivery location|select (your )?(delivery )?location|enter (your )?delivery location/i, 90);
+  async function locationGate() {
+    if (!locationPrompt()) return true;
+    B.report('needs_location');
+    B.banner('set your delivery location here (Detect my location, or type your area). I will carry on by myself.');
+    const detect = B.byText(/^detect my location$/i, 30);
+    if (detect) B.safeClick(detect);                     // the browser then asks you to allow location
+    return !!await B.waitFor(() => !locationPrompt(), 90000, 500);
+  }
+  const sizePicker = () => [...document.querySelectorAll('[role=dialog], [aria-modal=true], [class*=Modal], [class*=modal]')]
+    .find(d => B.visible(d) && /ADD/.test(d.innerText || ''));
+
   async function addOne(card, want) {
     const add = site().adds().find(a => card.contains(a));
     if (add && !qtyOf(card)) {
       card.scrollIntoView({ block: 'center' }); await B.sleep(300);
       B.safeClick(add);
-      await B.sleep(1500);
-      if (!qtyOf(card)) {   // a size picker opened: take the first size it offers
-        const choice = site().adds().find(a => !card.contains(a));
-        if (choice) { B.safeClick(choice); await B.sleep(1500); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); }
+      await B.waitFor(() => qtyOf(card) || sizePicker(), 3000, 200);
+      const picker = !qtyOf(card) && sizePicker();
+      if (picker) {   // a size picker opened: take the first size it offers
+        const choice = [...picker.querySelectorAll('div, button')].find(e => e.children.length === 0 && (e.innerText || '').trim() === 'ADD' && B.visible(e));
+        if (choice) { B.safeClick(choice); await B.sleep(1200); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); }
+      } else if (!qtyOf(card)) {                         // the click didn't land: try once more, on the button itself
+        B.safeClick(add.closest('[role=button], button') || add);
+        await B.waitFor(() => qtyOf(card), 3000, 200);
       }
     }
-    for (let i = 0; i < want + 4 && qtyOf(card) && qtyOf(card) < want; i++) { B.safeClick(site().plus(card)); await B.sleep(900); }
-    for (let i = 0; i < 10 && qtyOf(card) > want; i++) { B.safeClick(site().minus(card)); await B.sleep(900); }
+    for (let i = 0; i < want + 4 && qtyOf(card) && qtyOf(card) < want; i++) {
+      const before = qtyOf(card); B.safeClick(site().plus(card)); await B.waitFor(() => qtyOf(card) !== before, 2000, 150);
+    }
+    for (let i = 0; i < 10 && qtyOf(card) > want; i++) {
+      const before = qtyOf(card); B.safeClick(site().minus(card)); await B.waitFor(() => qtyOf(card) !== before, 2000, 150);
+    }
     return qtyOf(card);
   }
 
   async function searchStage(task, i) {
     const item = task.items[i];
+    if (!await locationGate()) {
+      B.banner('set your delivery location, then ask me again.');
+      return B.finish('needs_user', 'address');
+    }
     const ok = await B.waitFor(() => site().adds().length > 0, 15000);
     const added = task.added || [];
     if (!ok) {
