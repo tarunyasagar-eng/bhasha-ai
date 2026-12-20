@@ -30,6 +30,11 @@ request out in Chrome and Windows and stops before the final pay/book click, and
                               spoken reply in the user's language  +  SQLite history
 ```
 
+### Architecture diagram
+![BHASHA AI 2.0 architecture: front ends, the 8-step speech-to-action server, and offline training and evaluation](docs/architecture.png)
+
+Source: [docs/architecture.svg](docs/architecture.svg).
+
 ## What is ours, and what is simulated
 | Part | Status |
 |---|---|

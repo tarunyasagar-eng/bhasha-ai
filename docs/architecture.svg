@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1040" viewBox="0 0 1600 1040" font-family="Inter, 'Segoe UI', Arial, sans-serif">
+  <title>BHASHA AI 2.0 architecture</title>
+  <defs>
+    <marker id="a" orient="auto" markerWidth="10" markerHeight="10" refX="8" refY="5" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#1F6F66"/>
+    </marker>
+    <marker id="b" orient="auto-start-reverse" markerWidth="10" markerHeight="10" refX="8" refY="5" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#1F6F66"/>
+    </marker>
+    <marker id="g" orient="auto" markerWidth="10" markerHeight="10" refX="8" refY="5" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#8A8574"/>
+    </marker>
+  </defs>
+  <rect width="1600" height="1040" fill="#F7F4EE"/>
+
+  <text x="40" y="52" font-size="30" font-weight="700" fill="#14183A">BHASHA AI 2.0 — architecture</text>
+  <text x="40" y="82" font-size="17" fill="#4A4F66">Noisy code-mixed speech (Kannada · Telugu · Hindi · English) → structured action with confidence → carried out after the user confirms</text>
+
+  <!-- Front ends -->
+  <text x="40" y="124" font-size="14" font-weight="700" fill="#B26F0A" letter-spacing="1.5">FRONT ENDS</text>
+  <g>
+    <rect x="40" y="136" width="480" height="104" rx="12" fill="#FFFFFF" stroke="#D9D4C7" stroke-width="2"/>
+    <text x="60" y="168" font-size="20" font-weight="700" fill="#14183A">Web app (hosted demo)</text>
+    <text x="60" y="194" font-size="15" fill="#4A4F66">React · any phone or laptop · mic over HTTPS</text>
+    <text x="60" y="216" font-size="15" fill="#4A4F66">tickets with QR, rides, food, reminders, maps</text>
+  </g>
+  <g>
+    <rect x="560" y="136" width="480" height="104" rx="12" fill="#FFFFFF" stroke="#D9D4C7" stroke-width="2"/>
+    <text x="580" y="168" font-size="20" font-weight="700" fill="#14183A">Desktop assistant (BHASHA.exe)</text>
+    <text x="580" y="194" font-size="15" fill="#4A4F66">Ctrl+Alt+B · Chrome extension over a local WebSocket</text>
+    <text x="580" y="216" font-size="15" fill="#4A4F66">fills real sites up to the final pay / book click</text>
+  </g>
+  <g>
+    <rect x="1080" y="136" width="480" height="104" rx="12" fill="#FFFFFF" stroke="#D9D4C7" stroke-width="2"/>
+    <text x="1100" y="168" font-size="20" font-weight="700" fill="#14183A">/collect test-set recorder</text>
+    <text x="1100" y="194" font-size="15" fill="#4A4F66">132 scenario cards · teammates record on phones</text>
+    <text x="1100" y="216" font-size="15" fill="#4A4F66">labelled clips → private Hugging Face dataset</text>
+  </g>
+
+  <!-- front ends <-> server -->
+  <line x1="280" y1="244" x2="280" y2="300" stroke="#1F6F66" stroke-width="3" marker-start="url(#b)" marker-end="url(#a)"/>
+  <line x1="800" y1="244" x2="800" y2="300" stroke="#1F6F66" stroke-width="3" marker-start="url(#b)" marker-end="url(#a)"/>
+  <text x="296" y="278" font-size="14" fill="#1F6F66">audio in · action + spoken reply out</text>
+  <text x="816" y="278" font-size="14" fill="#1F6F66">audio in · action plan out</text>
+
+  <!-- Server -->
+  <rect x="24" y="304" width="1552" height="430" rx="16" fill="#ECE7DC" stroke="#D9D4C7" stroke-width="2"/>
+  <text x="44" y="334" font-size="14" font-weight="700" fill="#B26F0A" letter-spacing="1.5">SPEECH-TO-ACTION SERVER</text>
+  <text x="300" y="334" font-size="14" fill="#4A4F66">FastAPI · runs on a CPU, no paid API · Docker + Caddy HTTPS on an Oracle Cloud VM · SQLite history</text>
+
+  <!-- row 1 -->
+  <g>
+    <rect x="44" y="352" width="350" height="150" rx="12" fill="#FFFFFF" stroke="#14183A" stroke-width="2"/>
+    <text x="62" y="384" font-size="19" font-weight="700" fill="#14183A">1  Clean the audio</text>
+    <text x="62" y="412" font-size="15" fill="#4A4F66">ffmpeg band-pass 120 Hz–7 kHz</text>
+    <text x="62" y="434" font-size="15" fill="#4A4F66">+ loudness levelling</text>
+    <text x="62" y="456" font-size="15" fill="#4A4F66">(picked by testing on real bus,</text>
+    <text x="62" y="478" font-size="15" fill="#4A4F66">metro and station noise)</text>
+  </g>
+  <g>
+    <rect x="428" y="352" width="350" height="150" rx="12" fill="#FFFFFF" stroke="#14183A" stroke-width="2"/>
+    <text x="446" y="384" font-size="19" font-weight="700" fill="#14183A">2  Pick the language</text>
+    <text x="446" y="412" font-size="15" fill="#4A4F66">user's choice, or Auto:</text>
+    <text x="446" y="434" font-size="15" fill="#4A4F66">Whisper language guess</text>
+    <text x="446" y="456" font-size="15" fill="#4A4F66">+ our Kannada word check</text>
+    <text x="446" y="478" font-size="15" fill="#4A4F66">(beku, maadi, -inda, -ge …)</text>
+  </g>
+  <g>
+    <rect x="812" y="352" width="350" height="150" rx="12" fill="#FFFFFF" stroke="#14183A" stroke-width="2"/>
+    <text x="830" y="384" font-size="19" font-weight="700" fill="#14183A">3  Speech → text</text>
+    <text x="830" y="412" font-size="15" fill="#4A4F66">Whisper per language, int8 on CPU</text>
+    <text x="830" y="434" font-size="15" fill="#4A4F66">(faster-whisper / CTranslate2)</text>
+    <text x="830" y="456" font-size="15" fill="#4A4F66">kn, hi: our LoRA fine-tunes</text>
+    <text x="830" y="478" font-size="15" fill="#4A4F66">te: vasista22 · en: stock</text>
+  </g>
+  <g>
+    <rect x="1196" y="352" width="356" height="150" rx="12" fill="#FFFFFF" stroke="#14183A" stroke-width="2"/>
+    <text x="1214" y="384" font-size="19" font-weight="700" fill="#14183A">4  Romanize + fix spellings</text>
+    <text x="1214" y="412" font-size="15" fill="#4A4F66">native script → Latin letters</text>
+    <text x="1214" y="434" font-size="15" fill="#4A4F66">"kyab buk" → "cab book",</text>
+    <text x="1214" y="456" font-size="15" fill="#4A4F66">joined words split,</text>
+    <text x="1214" y="478" font-size="15" fill="#4A4F66">number words in 4 languages</text>
+  </g>
+  <line x1="394" y1="427" x2="424" y2="427" stroke="#1F6F66" stroke-width="3" marker-end="url(#a)"/>
+  <line x1="778" y1="427" x2="808" y2="427" stroke="#1F6F66" stroke-width="3" marker-end="url(#a)"/>
+  <line x1="1162" y1="427" x2="1192" y2="427" stroke="#1F6F66" stroke-width="3" marker-end="url(#a)"/>
+  <line x1="1374" y1="502" x2="1374" y2="552" stroke="#1F6F66" stroke-width="3" marker-end="url(#a)"/>
+
+  <!-- row 2 (right to left) -->
+  <g>
+    <rect x="1196" y="556" width="356" height="160" rx="12" fill="#FFFFFF" stroke="#14183A" stroke-width="2"/>
+    <text x="1214" y="588" font-size="19" font-weight="700" fill="#14183A">5  Intent + details</text>
+    <text x="1214" y="616" font-size="15" fill="#4A4F66">our MuRIL model, ONNX int8, ~40 ms</text>
+    <text x="1214" y="638" font-size="15" fill="#4A4F66">12 intents + slots (from, to, item …)</text>
+    <text x="1214" y="660" font-size="15" fill="#4A4F66">17-intent model joins in on app</text>
+    <text x="1214" y="682" font-size="15" fill="#4A4F66">words (YouTube, WhatsApp, movie)</text>
+  </g>
+  <g>
+    <rect x="812" y="556" width="350" height="160" rx="12" fill="#FFFFFF" stroke="#14183A" stroke-width="2"/>
+    <text x="830" y="588" font-size="19" font-weight="700" fill="#14183A">6  Normalise the values</text>
+    <text x="830" y="616" font-size="15" fill="#4A4F66">places matched by sound</text>
+    <text x="830" y="638" font-size="15" fill="#4A4F66">("enjiro" → MG Road),</text>
+    <text x="830" y="660" font-size="15" fill="#4A4F66">dates, times, counts, dishes</text>
+    <text x="830" y="682" font-size="15" fill="#4A4F66">→ confidence score per frame</text>
+  </g>
+  <g>
+    <rect x="428" y="556" width="350" height="160" rx="12" fill="#FFFFFF" stroke="#14183A" stroke-width="2"/>
+    <text x="446" y="588" font-size="19" font-weight="700" fill="#14183A">7  Dialog + safety</text>
+    <text x="446" y="616" font-size="15" fill="#4A4F66">asks for anything missing</text>
+    <text x="446" y="638" font-size="15" fill="#4A4F66">"Did you mean …?" when unsure</text>
+    <text x="446" y="660" font-size="15" fill="#4A4F66">confirms before money is spent</text>
+    <text x="446" y="682" font-size="15" fill="#4A4F66">"no, X to Y" corrects</text>
+  </g>
+  <g>
+    <rect x="44" y="556" width="350" height="160" rx="12" fill="#14183A"/>
+    <text x="62" y="588" font-size="19" font-weight="700" fill="#F7F4EE">8  Act + reply</text>
+    <text x="62" y="616" font-size="15" fill="#C9CCE0">structured action JSON</text>
+    <text x="62" y="638" font-size="15" fill="#C9CCE0">web: ticket + QR, ride, order …</text>
+    <text x="62" y="660" font-size="15" fill="#C9CCE0">desktop: 14 apps + Windows controls</text>
+    <text x="62" y="682" font-size="15" fill="#C9CCE0">reply in the user's language</text>
+  </g>
+  <line x1="1196" y1="636" x2="1166" y2="636" stroke="#1F6F66" stroke-width="3" marker-end="url(#a)"/>
+  <line x1="812" y1="636" x2="782" y2="636" stroke="#1F6F66" stroke-width="3" marker-end="url(#a)"/>
+  <line x1="428" y1="636" x2="398" y2="636" stroke="#1F6F66" stroke-width="3" marker-end="url(#a)"/>
+
+  <!-- Offline -->
+  <text x="40" y="778" font-size="14" font-weight="700" fill="#B26F0A" letter-spacing="1.5">OFFLINE: TRAINING AND EVALUATION</text>
+  <g>
+    <rect x="40" y="792" width="740" height="208" rx="12" fill="#FFFFFF" stroke="#D9D4C7" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="60" y="826" font-size="20" font-weight="700" fill="#14183A">Training on Kaggle GPUs</text>
+    <text x="60" y="856" font-size="15" fill="#4A4F66">Whisper LoRA fine-tunes (Kannada, Hindi) on AI4Bharat IndicVoices + Google FLEURS</text>
+    <text x="60" y="880" font-size="15" fill="#4A4F66">mixed with MUSAN noise · intent + slot model on MuRIL from our labelled requests</text>
+    <text x="60" y="904" font-size="15" fill="#4A4F66">→ converted to int8 (CTranslate2, ONNX) → public Hugging Face model repo</text>
+    <text x="60" y="928" font-size="15" fill="#4A4F66">→ the server's Docker build pulls the models</text>
+    <text x="60" y="960" font-size="15" fill="#8A8574">A fine-tune that tests worse is not shipped (e.g. Telugu noise run, Dec 20).</text>
+  </g>
+  <g>
+    <rect x="820" y="792" width="740" height="208" rx="12" fill="#FFFFFF" stroke="#D9D4C7" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="840" y="826" font-size="20" font-weight="700" fill="#14183A">Evaluation</text>
+    <text x="840" y="856" font-size="15" fill="#4A4F66">clips from /collect → eval.py: word error rate, intent accuracy and F1,</text>
+    <text x="840" y="880" font-size="15" fill="#4A4F66">slot F1, exact-frame accuracy, confidence calibration (ECE), latency</text>
+    <text x="840" y="904" font-size="15" fill="#4A4F66">live_voice_test.py: recorded clips → hosted server, clean and mixed with</text>
+    <text x="840" y="928" font-size="15" fill="#4A4F66">DEMAND recordings (bus, street, train station) at 5 dB</text>
+    <text x="840" y="960" font-size="15" fill="#8A8574">typed_checks.py: 84 hand-written requests in 4 languages and scripts</text>
+  </g>
+  <line x1="410" y1="788" x2="410" y2="738" stroke="#8A8574" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#g)"/>
+  <text x="424" y="768" font-size="14" fill="#8A8574">models</text>
+  <path d="M1320 244 L1320 280 L1580 280 L1580 1016 L1190 1016 L1190 1004" fill="none" stroke="#8A8574" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#g)"/>
+  <text x="1336" y="272" font-size="14" fill="#8A8574">test clips</text>
+</svg>
